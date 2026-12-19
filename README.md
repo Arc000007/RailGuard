@@ -4,6 +4,41 @@ Can a passenger arriving at 10:35 make a 10:45 departure with a 16-minute transf
 The connection is six minutes short. Run the fictional New Delhi replay to see
 how a second delay changes the answer.
 
+## Mobile dashboard
+
+Use Node.js 22 with npm and Python 3.11 or newer. Create the Python environment
+with `python3 -m venv .venv` if needed. From the repository root run
+
+    npm --prefix web ci
+    npm --prefix web run build
+    .venv/bin/python -m backend.dashboard
+
+Open [the local dashboard](http://127.0.0.1:8765). The server listens only on
+loopback. Stop it with Ctrl+C. After installing dependencies, building and
+running the dashboard needs no internet, credentials or cloud resources.
+
+- The starting snapshot is the simulated six-minute shortfall. Play the
+  four-step replay, pause or select a step. Expand **Why this result?** for
+  the calculation and simulated alerts. The reset arrow restores defaults.
+- **Edit transfer** changes allowances. Editing either train time creates a
+  single custom snapshot on the same date in IST. Journey settings and the
+  selected step persist in browser local storage.
+- **Later trains** shows fictional, unverified alternatives in departure
+  order. Verify actual operating status and tickets separately.
+- **Historical risk** looks up an independent, real timetable pair with a
+  fixed 16-minute requirement. Change both train numbers and times to
+  explore other pairs. This selection stays in browser session storage.
+
+The local server serves the built React/TypeScript client, a stateless
+`POST /preview` simulation using the shared journey calculations and the
+`POST /v1/historical-shortfall` lookup. It does not contact AWS, send alerts
+or store passenger records. Keep this development server private.
+
+With Google Chrome installed, run `npm --prefix web test` after the build.
+Playwright starts the server if necessary and checks five viewport widths.
+The interface bundles Inter and Manrope via Fontsource (SIL Open Font License)
+and Lucide icons (ISC). The train illustration is local SVG artwork.
+
 ## Local development
 
 Use Python 3.11 or newer. No dependencies, cloud account or credentials required.
