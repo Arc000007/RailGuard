@@ -90,7 +90,26 @@ subscriber. Keep it that way for local development. Before any live use, review
 cost controls, restrict operator IAM access, confirm a test inbox, and set a
 retention policy for journey data. The prototype keeps full receipt history.
 
-## Offline probability evaluation
+## Historical transfer probability
+
+Use `POST /v1/historical-shortfall` or run this example offline with Python 3.11+
+from the repository root. Supply five-digit strings and scheduled same-day IST
+times. No AWS account, train API, database or model download is needed.
+
+    echo '{"station":"NDLS","incoming":"12138","outgoing":"12015","arrivalIST":"04:55","departureIST":"06:10","requiredMin":16}' | python3 -m backend.shortfall
+
+The example returns `shortfallProbability: 0.138857`, about a 14% historical
+chance of less than 16 minutes between trains given completed, reported runs.
+This schedule lookup does not establish that trains operate on a particular date.
+Unsupported schedules, stations or allowances return a null probability and a
+reason. Malformed API requests return 422. The estimate is separate from live
+alerts and the fictional journey replay.
+
+The model covers 2,081 timetable combinations at New Delhi. See the
+[model card](analysis/MODEL.md) for data attribution, limitations and
+reproduction, and the [evaluation report](analysis/validation.json) for results.
+
+## Passenger boarding outcome evaluation
 
 The API returns `missProbability: null` until real outcome data supports an
 estimate. The rules and simulated alerts are unsuitable as ground truth.

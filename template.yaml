@@ -60,6 +60,9 @@ Resources:
               Action: [dynamodb:GetItem, dynamodb:PutItem]
               Resource: !GetAtt Journeys.Arn
       Events:
+        Shortfall:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /v1/historical-shortfall, Method: POST}
         Create:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Path: /v1/journeys, Method: POST}
