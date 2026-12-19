@@ -182,10 +182,31 @@ const example = {
 };
 type Score = {
   shortfallProbability: number | null;
-  arrivalObservations: number;
-  departureObservations: number;
+  pairedObservations: number;
+  sensitivity?: { minutes: number; probability: number }[];
 };
+const samples = [
+  ["New Delhi", "NDLS", "12138", "04:55", "12015", "06:10"],
+  ["Pune", "PUNE", "11009", "21:50", "99834", "22:10"],
+  ["Chennai", "MAS", "12163", "16:10", "16203", "16:35"],
+  ["Howrah", "HWH", "12024", "13:25", "13465", "14:00"],
+  ["Bengaluru", "SBC", "12090", "09:50", "20676", "10:00"],
+  ["Guwahati", "GHY", "15959", "15:05", "15754", "15:20"],
+  ["Mumbai", "CSMT", "10104", "21:45", "12322", "22:15"],
+  ["Jaipur", "JP", "12413", "16:00", "74861", "16:40"],
+].map(([city, station, incoming, arrivalIST, outgoing, departureIST]) => ({
+  city,
+  pair: {
+    station,
+    incoming,
+    arrivalIST,
+    outgoing,
+    departureIST,
+    requiredMin: 16,
+  },
+}));
 function Historical() {
+  const [minutes, setMinutes] = useState(16);
   const [pair, setPair] = useState(() => {
     try {
       return (
@@ -226,6 +247,7 @@ function Historical() {
     const form = new FormData(e.currentTarget);
     setPair({
       ...example,
+      station: String(form.get("station")).trim().toUpperCase(),
       incoming: String(form.get("incoming")),
       outgoing: String(form.get("outgoing")),
       arrivalIST: String(form.get("arrivalIST")),
@@ -233,7 +255,7 @@ function Historical() {
     });
     setEdit(false);
   }
-  const score = result?.shortfallProbability;
+  const score = result?.sensitivity?.[minutes - 5]?.probability;
   const pct = score == null ? null : Math.round(100 * score);
   return (
     <section className="card" id="history">
@@ -246,7 +268,32 @@ function Historical() {
           Change pair
         </button>
       </div>
-      <p>Separate timetable example · New Delhi</p>
+      <label className="sample">
+        Explore a timetable
+        <select
+          value={
+            samples.find((s) =>
+              Object.entries(s.pair).every(
+                ([k, v]) => pair[k as keyof typeof pair] === v,
+              ),
+            )?.pair.station || ""
+          }
+          onChange={(e) =>
+            setPair(
+              samples.find((s) => s.pair.station === e.target.value)!.pair,
+            )
+          }
+        >
+          <option disabled value="">
+            Custom · {pair.station}
+          </option>
+          {samples.map((s) => (
+            <option key={s.pair.station} value={s.pair.station}>
+              {s.city} · {s.pair.station}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="pair">
         <TrainFront size={17} />
         {pair.incoming} · {pair.arrivalIST}
@@ -288,11 +335,31 @@ function Historical() {
               </text>
             </svg>
             <div>
-              <strong>Chance of less than 16 min</strong>
+              <strong>Chance of less than {minutes} min</strong>
               <p>Between arrival and departure on completed, reported runs.</p>
             </div>
           </div>
         )}
+      </div>
+      <div className="timeBudget">
+        <label>
+          <span className="between">
+            Time you need <strong>{minutes} min</strong>
+          </span>
+          <input
+            type="range"
+            aria-label="Time you need"
+            min="5"
+            max="90"
+            value={minutes}
+            onChange={(e) => setMinutes(Number(e.target.value))}
+          />
+        </label>
+        <div className="between">
+          <small>5 min</small>
+          <small>90 min</small>
+        </div>
+        <p>Include walking, luggage and boarding time.</p>
       </div>
       <details>
         <summary>
@@ -302,27 +369,35 @@ function Historical() {
         </summary>
         <p>
           The model compares historical delay patterns for this schedule and
-          calibrates them against actual transfer windows at New Delhi. It
+          calibrates them against reported transfer windows across India. It
           cannot tell whether a passenger boarded or if a train runs today.
         </p>
         {result && pct !== null && (
           <p>
-            {result.arrivalObservations} arrival and{" "}
-            {result.departureObservations} departure observations in training.
-            Model tested 1–14 Dec 2026.
+            {result.pairedObservations} paired runs in training. Model tested
+            1–14 Dec 2026.
           </p>
         )}
         <p>
-          Source: pjay-in, Indian Railways delays · CC BY 4.0. The simulation
-          above does not affect this estimate.
+          Source: pjay-in, Indian Railways delays · CC BY 4.0. The replay does
+          not affect this estimate.
         </p>
       </details>
       {edit && (
         <Modal title="Historical train pair" close={() => setEdit(false)}>
           <form onSubmit={submit}>
             <p>
-              New Delhi · Same day · Scheduled times in IST · 16-minute transfer
+              Scheduled times in IST · 10–120 minutes apart, including overnight
             </p>
+            <label>
+              Station code
+              <input
+                required
+                name="station"
+                defaultValue={pair.station}
+                pattern="[a-zA-Z]{1,5}"
+              />
+            </label>
             {(["incoming", "outgoing"] as const).map((name, i) => {
               const key = i ? "departureIST" : "arrivalIST";
               return (
@@ -378,7 +453,8 @@ function App() {
       setHash(location.hash || "#live");
       play(false);
       requestAnimationFrame(() => {
-        if (location.hash === "#live") window.scrollTo(0, 0);
+        if (location.hash === "#live" || location.hash === "#history")
+          window.scrollTo(0, 0);
         else document.getElementById(location.hash.slice(1))?.scrollIntoView();
       });
     };
@@ -484,7 +560,9 @@ function App() {
           <div className="tools">
             <span className="badge">
               <span />
-              {hash === "#live" ? "India · IST" : "Simulation"}
+              {hash === "#live" || hash === "#history"
+                ? "India · IST"
+                : "Simulation"}
             </span>
             <button
               aria-label="Help"
@@ -499,6 +577,15 @@ function App() {
       <main className="wrap">
         {hash === "#live" ? (
           <Live />
+        ) : hash === "#history" ? (
+          <div className="explorer">
+            <h1>Will I have enough time?</h1>
+            <p>
+              Choose a sample or enter your trains. Adjust the time you need to
+              see how often the connection could fall short.
+            </p>
+            <Historical />
+          </div>
         ) : (
           <>
             <div className="between intro">

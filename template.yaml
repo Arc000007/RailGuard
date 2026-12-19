@@ -49,6 +49,29 @@ Resources:
       Protocol: email
       Endpoint: !Ref DemoEmail
       TopicArn: !Ref Alerts
+  Inference:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: backend.inference.handler
+      Events:
+        Preview:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /preview, Method: POST}
+        Shortfall:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /v1/historical-shortfall, Method: POST}
+        Assessment:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /live/assessment, Method: POST}
+        Alternatives:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /live/alternatives, Method: POST}
+  InferenceLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${Inference}'
+      RetentionInDays: 7
   Journey:
     Type: AWS::Serverless::Function
     Metadata: {BuildMethod: makefile}
@@ -60,9 +83,6 @@ Resources:
               Action: [dynamodb:GetItem, dynamodb:PutItem]
               Resource: !GetAtt Journeys.Arn
       Events:
-        Shortfall:
-          Type: HttpApi
-          Properties: {ApiId: !Ref Api, Path: /v1/historical-shortfall, Method: POST}
         Create:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Path: /v1/journeys, Method: POST}

@@ -72,8 +72,8 @@ def pair(payload: dict):
 
 
 def baseline(legs: list, times: list, transfer: Journey) -> dict:
-    if times[0].date() != times[1].date():
-        return {"shortfallProbability": None, "reason": "OVERNIGHT"}
+    if not timedelta(minutes=10) <= times[1] - times[0] <= timedelta(minutes=120):
+        return {"shortfallProbability": None, "reason": "UNSUPPORTED_SCHEDULE"}
     return predict(
         {
             "incoming": legs[0]["train"],
@@ -146,11 +146,9 @@ def recommendations(payload: dict, now: datetime | None = None) -> dict:
             continue
         if decision.usable is not None and decision.usable < WATCH_MIN:
             continue
-        probability = None
-        if scheduled.date() == times[0].date():
-            probability = baseline([legs[0], item], [times[0], scheduled], transfer)[
-                "shortfallProbability"
-            ]
+        probability = baseline([legs[0], item], [times[0], scheduled], transfer)[
+            "shortfallProbability"
+        ]
         seen.add((code, scheduled))
         options.append(
             {

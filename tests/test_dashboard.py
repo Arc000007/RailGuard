@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from backend.dashboard import preview
+from backend.inference import preview
 
 SETTINGS = {"walkMin": 8, "personalMin": 5, "boardingMin": 3, "custom": None}
 

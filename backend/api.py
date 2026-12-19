@@ -10,7 +10,6 @@ from uuid import uuid4
 
 from .monitor import State, transition
 from .risk import Estimate, Journey, Service, alternatives, evaluate
-from .shortfall import predict
 
 START = datetime.fromisoformat("2026-12-20T10:00:00+05:30")
 DEMO = "demo"
@@ -242,8 +241,6 @@ def dispatch(db, event, now):
     require(len(raw) <= 8192 and not event.get("isBase64Encoded"))
     body = json.loads(raw)
     require(isinstance(body, dict))
-    if route == "POST /v1/historical-shortfall":
-        return 200, predict(body)
     if route == "POST /v1/demo/scenarios":
         if not event["requestContext"].get("authorizer", {}).get("iam", {}).get("userArn"):
             return 403, {}

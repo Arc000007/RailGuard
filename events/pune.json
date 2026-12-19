@@ -1,0 +1,4 @@
+{
+  "routeKey": "POST /v1/historical-shortfall",
+  "body": "{\"station\":\"PUNE\",\"incoming\":\"11009\",\"outgoing\":\"99834\",\"arrivalIST\":\"21:50\",\"departureIST\":\"22:10\",\"requiredMin\":24}"
+}

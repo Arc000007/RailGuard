@@ -1,11 +1,9 @@
-# NDLS historical transfer shortfall
+# Historical transfer shortfall across India
 
-Model `ndls-16-20261201` estimates how often the actual interval between two
-trains at New Delhi falls below 16 minutes, conditional on both trains completing
-their runs and reporting usable times. Exactly 16 minutes counts as sufficient.
-The unit is a candidate train pair on one scheduled day. Multiple pairs can
-share a train. Passenger itineraries, walking times, cancellations, actual
-boarding, current delays and seat availability are outside this estimate.
+Model `in-paired-20261201` estimates the probability that actual departure
+minus actual arrival is strictly less than the time a traveler needs. Equality
+is sufficient. It conditions on completed, reported services. It cannot estimate
+boarding outcomes, cancellations, seat availability or today's delays.
 
 ## Data and attribution
 
@@ -23,68 +21,45 @@ stop times, duplicate train/day observations per leg and unreported times.
 Only whole-minute delays between −60 and +720 minutes are retained. These
 filters can underrepresent extreme disruptions.
 
-## Method
+## Pairing and calibration
 
-Use distinct train numbers, same scheduled date and a scheduled gap of 10–120
-minutes. Each exact train and clock time must have at least 15 training
-observations. A pair must occur together at least once during training.
+Pair different trains at one station with scheduled gaps of 10–120 minutes,
+including connections across midnight. Match station, train numbers and both
+scheduled IST times exactly. Keep at least 15 paired observations per schedule.
+The runtime archive contains sorted actual intervals by schedule. This preserves
+same-day dependence. It omits dates and passenger information.
 
-1. Cross the training arrival and departure delay samples. Count the fraction
-   where arrival delay minus departure delay exceeds scheduled gap minus 16.
-   This approximates independent leg delays. The cross product is a calculation,
-   not a count of independent journeys.
-2. On later same-day pairs, group raw scores in ten equal-width bins. Fit a
-   monotone mapping to observed shortfall rates using weighted isotonic
-   regression. Empty bins use the next supported block or the last block.
-3. Freeze the lookup table before evaluating the December holdout. Serve only
-   exact matches. A null result denotes insufficient support. It never means
-   zero risk.
+- Fit distributions on October 10–November 9, completed by November 13.
+- Calibrate on November 14–26, completed by November 30.
+- Evaluate on December 1–14, completed by December 18.
 
-## Out-of-time evaluation
+Both scheduled stops must fall in the same split. Pool raw shortfall rates in
+51 bins indexed by floor(50 × rate), then use weighted isotonic regression
+across 5, 10, 16, 20, 30, 45, 60 and 90 minutes. Other whole minutes in
+5–90 use the same mapping and their own empirical counts. They have no
+separate holdout metrics. Outside this range or without a match, abstain.
 
-All dates below are inclusive in 2026. The completion cutoffs limit information
-from long runs crossing split boundaries. The archive does not establish
-when each record first became available or whether it was later corrected.
+## Results and limits
 
-| Stage | Scheduled date | Completed through | Supported pairs |
-|---|---|---|---:|
-| Fit | Oct 10 – Nov 9 | Nov 13 | 44,163 |
-| Calibrate | Nov 14 – Nov 26 | Nov 30 | 19,738 |
-| Test | Dec 1 – Dec 14 | Dec 18 | 18,416 |
+Of 5,806,614 eligible test pair-days, 4,273,986 had support (73.6%),
+covering 4,797 stations and 362,752 schedules. At 16 minutes, Brier score
+was 0.046632 versus 0.0700534 using only the scheduled gap and 0.0467778
+using raw paired rates. Lower is better. All eight thresholds beat the gap
+baseline. Raw rates performed slightly better at 60 and 90 minutes.
+See [reliability bins and scores](national-validation.json).
 
-The model covered 18,416 of 26,143 eligible test pairs (70.4%). The observed
-shortfall rate on covered pairs was 21.47%. All four scores use the same rows.
-Brier score is mean squared probability error. Lower is better.
+Shared trains, days and repeated thresholds create correlated observations.
+These aggregate results cannot establish accuracy at every station or season.
+Schedules can change. Treat small samples cautiously. The original New Delhi
+experiment used overlapping dates, so this is not an independent replication.
 
-| Predictor | Brier score |
-|---|---:|
-| Training prevalence | 0.17151 |
-| Training rate by exact scheduled gap | 0.14244 |
-| Raw train delay distributions | 0.10680 |
-| Calibrated model | 0.10366 |
+## Rebuild
 
-The calibrated score improved 27.2% over gap alone. The 95% percentile interval
-for the paired score difference was −0.0445 to −0.0324 across 2,000 resamples
-of entire days with seed 42. With only 14 days, shared trains and potentially
-correlated weather across days, this is a short-window diagnostic. Weekly
-scores were 0.1013 and 0.1059. Ten-bin expected calibration error was 1.58
-percentage points. In the 20–30% bin the model averaged 24.0% versus 19.2%
-observed. See [full reliability counts](validation.json).
+Use Python 3.11+ with DuckDB 2.0.1 in a separate analysis environment.
+The fetch step needs network access. Training and scoring run locally.
 
-Use only as a historical planning aid. Timetable changes, seasonal variation
-and missing reports can shift risk. Validate on fresh weeks before extending
-coverage. Keep future evaluation dates separate from any tuning data.
-Passenger-level calibration requires independently verified boarding outcomes.
+    python -m analysis.fetch_history /tmp/rg-ntes
+    python -m analysis.national /tmp/rg-ntes
 
-## Reproduction
-
-From the repository root with Python 3.13 and curl, run the following. Only
-installation and the public data download require a network connection.
-Training rewrites the checked-in scores and report after regression checks.
-
-    python3.13 -m venv .venv-integration
-    .venv-integration/bin/python -m pip install duckdb==2.0.1
-    .venv-integration/bin/python -m analysis.fetch_history /tmp/rg-ntes
-    .venv-integration/bin/python -m analysis.train /tmp/rg-ntes
-    git diff --exit-code -- analysis/validation.json backend/shortfall.json
-    python3 -m unittest discover -v
+The active artifacts are `backend/india.zip` and `analysis/national-validation.json`.
+The earlier `analysis.train` script reproduces only the New Delhi baseline.

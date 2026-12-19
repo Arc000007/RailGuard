@@ -28,8 +28,8 @@ internet access. No cloud account or API key is required.
 - **Later trains** inside the replay shows fictional, unverified alternatives in departure
   order. Verify actual operating status and tickets separately.
 - **Historical risk** looks up an independent, real timetable pair with a
-  fixed 16-minute requirement. Change both train numbers and times to
-  explore other pairs. This selection stays in browser session storage.
+  5–90 minute slider. Choose a city sample or enter a station code, both
+  train numbers and scheduled times. This selection stays in browser session storage.
 
 The local server serves the built React/TypeScript client, a stateless
 `POST /preview` simulation using the shared journey calculations and the
@@ -86,8 +86,9 @@ live margin. Failed checks suppress the previous verdict. Always verify
 current operations with station staff.
 
 For both original and replacement trains, historical probability is available
-only for exact supported New Delhi schedules on the same local date with a
-16-minute allowance. Other stations can use live timing calculations wherever
+for exact supported schedules 10–120 minutes apart, including overnight.
+Walking, luggage and boarding allowances add up to your required time.
+Outside 5–90 minutes the live margin still works wherever
 the provider supplies the required fields. No live results feed back into
 training. Historical risk is independent of today's delays.
 
@@ -183,21 +184,42 @@ retention policy for journey data. The prototype keeps full receipt history.
 ## Historical transfer probability
 
 Use `POST /v1/historical-shortfall` or run this example offline with Python 3.11+
-from the repository root. Supply five-digit strings and scheduled same-day IST
+from the repository root. Supply five-digit strings and scheduled IST
 times. No AWS account, train API, database or model download is needed.
 
     echo '{"station":"NDLS","incoming":"12138","outgoing":"12015","arrivalIST":"04:55","departureIST":"06:10","requiredMin":16}' | python3 -m backend.shortfall
 
-The example returns `shortfallProbability: 0.138857`, about a 14% historical
+The example returns `shortfallProbability: 0.118093`, about a 12% historical
 chance of less than 16 minutes between trains given completed, reported runs.
 This schedule lookup does not establish that trains operate on a particular date.
 Unsupported schedules, stations or allowances return a null probability and a
 reason. Malformed API requests return 422. The estimate is separate from live
 alerts and the fictional journey replay.
 
-The model covers 2,081 timetable combinations at New Delhi. See the
+The model covers 385,646 timetable combinations at 4,903 stations. See the
 [model card](analysis/MODEL.md) for data attribution, limitations and
-reproduction, and the [evaluation report](analysis/validation.json) for results.
+reproduction, and the [evaluation report](analysis/national-validation.json) for results.
+
+Supported responses include the training count in `pairedObservations` and
+a `sensitivity` array for each whole minute from 5 through 90. Slider changes
+stay in the browser and do not alter live plans.
+
+## Local AWS checks and hosting preparation
+
+    sam validate --lint
+    sam build
+    sam local invoke Inference --event events/pune.json
+
+The Docker example returns 0.506233 for 24 minutes at Pune. Only the
+stateless Inference function packages the model. It also serves the replay
+and evaluates supplied train observations without contacting a rail provider.
+
+`amplify.yml` builds the frontend in `web/dist`. Before hosting, configure
+same-origin HTTPS proxy rewrites (status 200, preserve POST bodies) to the
+SAM HTTP API for `/preview`, `/v1/historical-shortfall`, `/live/assessment`
+and `/live/alternatives`, preserving each path. Static hosting alone cannot
+serve these requests. Verify access controls, throttling and billing before
+enabling any cloud resource or automatic deployment.
 
 ## Passenger boarding outcome evaluation
 

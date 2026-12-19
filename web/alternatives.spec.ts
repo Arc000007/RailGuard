@@ -91,12 +91,12 @@ test("route, service day, live ranking and historical baseline", async ({
   const options = page.locator(".backupRow");
   await expect(options).toHaveCount(2);
   await expect(options.first()).toContainText("12260");
-  await expect(options.first()).toContainText("2% historical");
+  await expect(options.first()).toContainText("14% historical");
   await expect(options.first()).toContainText("Unverified timetable");
   await expect(page.locator(".backup .best")).toHaveCount(0);
   await page.getByLabel("Check train 12260").click();
   await expect(options.last()).toContainText("+95 min");
-  await expect(options.last()).toContainText("2% historical");
+  await expect(options.last()).toContainText("14% historical");
   await page.clock.setFixedTime(new Date(Date.now() + 3000));
   await page.getByLabel("Check train 12560").click();
   await expect(options.first()).toContainText(

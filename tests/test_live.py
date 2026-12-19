@@ -28,7 +28,7 @@ class LiveTransfer(TestCase):
     def test_delay_only_changes_live_margin(self):
         before = assess(self.payload, self.now)
         self.assertEqual(before["usableMin"], 35)
-        self.assertEqual(before["historical"]["shortfallProbability"], 0.281224)
+        self.assertEqual(before["historical"]["shortfallProbability"], 0.325734)
         self.arrival["expected"] += 45 * 60
         after = assess(self.payload, self.now)
         self.assertEqual(after["usableMin"], -10)
@@ -46,7 +46,7 @@ class LiveTransfer(TestCase):
         result = assess(self.payload, self.now)
         self.assertEqual(result["status"], "UNKNOWN")
         self.assertIsNone(result["usableMin"])
-        self.assertEqual(result["historical"]["shortfallProbability"], 0.281224)
+        self.assertEqual(result["historical"]["shortfallProbability"], 0.325734)
 
     def test_unmatched_pair(self):
         self.departure["train"] = "99999"
@@ -88,7 +88,7 @@ class LiveTransfer(TestCase):
         rows = self.later(other, candidate, candidate)
         self.assertEqual([r["train"] for r in rows], ["12260", "12560"])
         self.assertEqual(rows[0]["usableMin"], 65)
-        self.assertEqual(rows[0]["probability"], 0.022638)
+        self.assertEqual(rows[0]["probability"], 0.140685)
         candidate["expected"] += 30 * 60
         changed = self.later(other, candidate)
         self.assertEqual(changed[1]["train"], "12260")
@@ -140,7 +140,7 @@ class LiveTransfer(TestCase):
         with self.assertRaises(ValueError):
             assess(self.payload, self.now)
 
-    def test_custom_transfer_abstains(self):
+    def test_custom_transfer_probability(self):
         result = assess(self.payload | {"allowances": [12, 8, 4]}, self.now)
         self.assertEqual(result["usableMin"], 27)
-        self.assertIsNone(result["historical"]["shortfallProbability"])
+        self.assertEqual(result["historical"]["shortfallProbability"], 0.363041)

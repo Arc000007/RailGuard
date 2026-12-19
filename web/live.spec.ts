@@ -54,7 +54,7 @@ test("live checks are opt-in, preserve the timetable baseline and fail closed", 
   expect(requests).toBe(0);
   await page.getByRole("button", { name: "Check live status" }).click();
   await expect(page.getByText(/35 min to spare/)).toBeVisible();
-  await expect(page.getByText("28%")).toBeVisible();
+  await expect(page.getByText("33%")).toBeVisible();
   expect(requests).toBe(2);
   await page.screenshot({ path: info.outputPath("live.png"), fullPage: true });
   expect(
@@ -71,7 +71,7 @@ test("live checks are opt-in, preserve the timetable baseline and fail closed", 
     await page.clock.setFixedTime(new Date(Date.now() + requests * 3000));
     await page.getByRole("button", { name: "Check again" }).click();
     await expect(page.getByText(message, { exact: false })).toBeVisible();
-    if (mode === "late") await expect(page.getByText("28%")).toBeVisible();
+    if (mode === "late") await expect(page.getByText("33%")).toBeVisible();
     else await expect(page.locator(".verdict")).toHaveCount(0);
   }
 });

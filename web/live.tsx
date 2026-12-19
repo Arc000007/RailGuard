@@ -75,7 +75,11 @@ type Assessment = {
   usableMin: number | null;
   freshness: string;
   ages: (number | null)[];
-  historical: { shortfallProbability: number | null };
+  historical: {
+    shortfallProbability: number | null;
+    requiredMin?: number;
+    pairedObservations?: number;
+  };
 };
 const waiting: Record<string, string> = {
   past: "The departure has passed. Look for a later train below.",
@@ -587,8 +591,8 @@ export function Live() {
               {score == null ? (
                 <p>
                   No validated estimate for this transfer. The model covers
-                  selected same-day New Delhi schedules with a 16-minute
-                  allowance.
+                  exact timetable pairs across India with 5–90 minutes of
+                  transfer time.
                 </p>
               ) : (
                 <>
@@ -601,9 +605,10 @@ export function Live() {
                     />
                   </div>
                   <p>
-                    Historical chance of less than 16 minutes between these
-                    trains on completed, reported runs. Current delays affect
-                    your margin only.
+                    Historical chance of less than{" "}
+                    {result.historical.requiredMin} minutes between these trains
+                    based on {result.historical.pairedObservations} paired runs.
+                    Current delays affect your margin only.
                   </p>
                 </>
               )}

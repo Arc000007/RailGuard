@@ -1398,3 +1398,48 @@ form button {
     background-size: auto 128px;
   }
 }
+.explorer {
+  max-width: 620px;
+  margin: 36px auto 72px;
+}
+.explorer > p {
+  line-height: 1.55;
+  margin: 12px 0 24px;
+  color: #526764;
+}
+.sample {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+.sample select {
+  width: 100%;
+  border: 1px solid #cbded8;
+  border-radius: 12px;
+  background: white;
+  padding: 12px;
+  color: #16483e;
+  font: inherit;
+}
+.timeBudget {
+  background: #eff7f4;
+  border-radius: 16px;
+  padding: 16px;
+  margin: 16px 0;
+  color: #145549;
+}
+.timeBudget label {
+  display: block;
+}
+.timeBudget input {
+  display: block;
+  width: 100%;
+  accent-color: #087665;
+  margin: 0;
+  padding: 0;
+  height: 40px;
+  cursor: pointer;
+}
+.timeBudget p {
+  margin-bottom: 0;
+}

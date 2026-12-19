@@ -9,7 +9,8 @@ from random import Random
 from statistics import mean
 
 from analysis.fetch_history import DAYS, REVISION
-from backend.shortfall import MODEL
+
+MODEL = "ndls-16-20261201"
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = [

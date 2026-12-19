@@ -1,10 +1,11 @@
+import hashlib
 import json
 from pathlib import Path
 from unittest import TestCase
 
 from analysis.train import calibrate, fit, pairs
-from backend.api import dispatch
-from backend.shortfall import MODEL, predict, schedules
+from backend.inference import handler
+from backend.shortfall import MODEL, metadata, predict, schedules, shortfall
 
 SAMPLE = {
     "station": "NDLS",
@@ -18,11 +19,15 @@ SAMPLE = {
 
 class Shortfall(TestCase):
     def test_api(self):
-        code, result = dispatch(
-            None, {"routeKey": "POST /v1/historical-shortfall", "body": json.dumps(SAMPLE)}, None
-        )
-        self.assertEqual(code, 200)
-        self.assertEqual(result["shortfallProbability"], 0.138857)
+        event = {
+            "routeKey": "POST /v1/historical-shortfall",
+            "body": json.dumps(SAMPLE),
+        }
+        reply = handler(event, None)
+        self.assertEqual(reply["statusCode"], 200)
+        self.assertEqual(handler(event | {"body": "[]"}, None)["statusCode"], 422)
+        result = json.loads(reply["body"])
+        self.assertEqual(result["shortfallProbability"], 0.118093)
         self.assertEqual(result["model"], MODEL)
         self.assertNotIn("missProbability", result)
 
@@ -30,7 +35,7 @@ class Shortfall(TestCase):
         for change in [
             {"station": "BCT"},
             {"incoming": "99999"},
-            {"requiredMin": 17},
+            {"requiredMin": 91},
             {"arrivalIST": "04:56"},
             {"departureIST": "00:10"},
         ]:
@@ -73,17 +78,40 @@ class Shortfall(TestCase):
         with self.assertRaises(ValueError):
             calibrate([])
 
+    def test_exactly_enough_time(self):
+        self.assertEqual(shortfall([14, 15, 15, 16], 15), metadata()["mapping"][12])
+
+    def test_personalized(self):
+        sample = {
+            "station": "PUNE",
+            "incoming": "11009",
+            "outgoing": "99834",
+            "arrivalIST": "21:50",
+            "departureIST": "22:10",
+            "requiredMin": 24,
+        }
+        score = predict(sample)
+        self.assertEqual(score["pairedObservations"], 25)
+        self.assertEqual(score["shortfallProbability"], 0.506233)
+        curve = [
+            predict(sample | {"requiredMin": m})["shortfallProbability"]
+            for m in range(5, 91)
+        ]
+        self.assertEqual(curve, sorted(curve))
+        self.assertEqual(curve, [r["probability"] for r in score["sensitivity"]])
+        self.assertIsNone(predict(sample | {"requiredMin": 4})["shortfallProbability"])
+        self.assertIn("11009|1310|99834|1330", schedules("PUNE"))
+
     def test_release_consistency(self):
-        report = json.loads(
-            (Path(__file__).resolve().parents[1] / "analysis/validation.json").read_text()
-        )
+        root = Path(__file__).resolve().parents[1]
+        report = json.loads((root / "analysis/national-validation.json").read_text())
         self.assertEqual(report["model"], MODEL)
-        self.assertEqual(len(schedules()), report["supportedSchedules"])
-        self.assertEqual(sum(b["n"] for b in report["reliability"]), report["n"])
-        for key, (probability, na, nb) in schedules().items():
-            incoming, a, outgoing, b = key.split("|")
-            self.assertNotEqual(incoming, outgoing)
-            self.assertTrue(10 <= int(b) - int(a) <= 120)
-            self.assertTrue(0 <= probability <= 1)
-            self.assertIn(probability, report["mapping"])
-            self.assertGreaterEqual(min(na, nb), 15)
+        self.assertEqual(
+            hashlib.sha256((root / "backend/india.zip").read_bytes()).hexdigest(),
+            report["sha256"],
+        )
+        for row in report["minutes"].values():
+            self.assertEqual(
+                sum(b["n"] for b in row["reliability"]), report["testPairs"]
+            )
+            self.assertLess(row["brier"]["calibrated"], row["brier"]["gapOnly"])

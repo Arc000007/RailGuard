@@ -9,7 +9,7 @@ test("journey, recommendations, edits and persistence", async ({
   });
   await page.goto("/#journey");
   await expect(page.getByText("6 minutes short")).toBeVisible();
-  await expect(page.getByText("14%")).toBeVisible();
+  await expect(page.getByText("12%")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({
     path: info.outputPath("dashboard.png"),
@@ -47,7 +47,7 @@ test("historical lookup abstains and restores", async ({ page }) => {
   await page.getByLabel("Incoming train").fill("99999");
   await page.getByText("Check probability").click();
   await page.getByText("Use example").click();
-  await expect(page.getByText("14%")).toBeVisible();
+  await expect(page.getByText("12%")).toBeVisible();
   await page.getByLabel("Help", { exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -78,6 +78,16 @@ test("invalid time allowance, no later options and replay pause", async ({
   await walk.fill("1440");
   await page.getByText("Apply changes").click();
   await expect(page.getByText(/No qualifying departure/)).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+test("personal transfer time in Pune", async ({ page }) => {
+  await page.goto("/#history");
+  await page.getByRole("combobox").selectOption("PUNE");
+  await expect(page.getByText("22%")).toBeVisible();
+  await page.getByRole("slider").fill("24");
+  await expect(page.getByText("51%")).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(page.viewportSize()!.width);
