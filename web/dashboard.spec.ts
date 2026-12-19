@@ -7,7 +7,7 @@ test("journey, recommendations, edits and persistence", async ({
   page.on("request", (r) => {
     if (!r.url().startsWith("http://127.0.0.1:8765/")) errors.push(r.url());
   });
-  await page.goto("/");
+  await page.goto("/#journey");
   await expect(page.getByText("6 minutes short")).toBeVisible();
   await expect(page.getByText("14%")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -42,7 +42,7 @@ test("journey, recommendations, edits and persistence", async ({
   expect(errors).toEqual([]);
 });
 test("historical lookup abstains and restores", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#journey");
   await page.getByText("Change pair").click();
   await page.getByLabel("Incoming train").fill("99999");
   await page.getByText("Check probability").click();
@@ -53,7 +53,7 @@ test("historical lookup abstains and restores", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 test("automatic replay", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#journey");
   await page.getByLabel("Reset journey").click();
   await page.getByLabel("Play replay").click();
   for (const expected of [
@@ -66,7 +66,7 @@ test("automatic replay", async ({ page }) => {
 test("invalid time allowance, no later options and replay pause", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#journey");
   await page.getByLabel("Play replay").click();
   await page.getByLabel("Pause replay").click();
   await expect(page.getByLabel("Resume replay")).toBeVisible();

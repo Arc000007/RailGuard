@@ -372,10 +372,10 @@ function App() {
   const [paused, setPaused] = useState(false);
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
-  const [hash, setHash] = useState(location.hash);
+  const [hash, setHash] = useState(location.hash || "#live");
   useEffect(() => {
     const changed = () => {
-      setHash(location.hash);
+      setHash(location.hash || "#live");
       play(false);
       requestAnimationFrame(() => {
         if (location.hash === "#live") window.scrollTo(0, 0);
@@ -459,15 +459,14 @@ function App() {
     <>
       <header id="journey">
         <div className="wrap">
-          <a className="brand" href="#journey">
+          <a className="brand" href="#live">
             <img src="/mark.svg" width="31" alt="" />
             RailGuard
           </a>
           <nav>
             {[
-              ["journey", "Journey"],
               ["live", "Live check"],
-              ["later", "Later trains"],
+              ["journey", "Journey replay"],
               ["history", "Historical risk"],
             ].map(([key, label]) => (
               <a
@@ -485,7 +484,7 @@ function App() {
           <div className="tools">
             <span className="badge">
               <span />
-              {hash === "#live" ? "New Delhi" : "Simulation"}
+              {hash === "#live" ? "India · IST" : "Simulation"}
             </span>
             <button
               aria-label="Help"

@@ -103,6 +103,14 @@ class Service:
     verified: bool = False
 
 
+def later_service(train: Service, original: Service, now: datetime) -> bool:
+    """Match the route and the 24-hour window before assessing transfer time."""
+    start = utc(original.departure)
+    return (not train.cancelled and train.code != original.code
+            and (train.origin, train.destination) == (original.origin, original.destination)
+            and max(utc(now), start) < utc(train.departure) <= start + timedelta(days=1))
+
+
 def alternatives(services: list[Service], original: Service, decision: Decision,
                  now: datetime) -> list[tuple[Service, int | None]]:
     """Original departure must match the outgoing estimate used for the decision."""
@@ -111,9 +119,7 @@ def alternatives(services: list[Service], original: Service, decision: Decision,
     options = []
     for train in services:
         departure = utc(train.departure)
-        if (train.cancelled or train.code == original.code
-                or (train.origin, train.destination) != (original.origin, original.destination)
-                or departure <= max(now, start) or departure > start + timedelta(days=1)):
+        if not later_service(train, original, now):
             continue
         margin = decision.usable
         if margin is not None:

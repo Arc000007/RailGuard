@@ -665,7 +665,7 @@ form button {
   .meta svg {
     width: 13px;
   }
-  .outline {
+  .intro .outline {
     position: absolute;
     right: 0;
     top: -5px;
@@ -1032,5 +1032,369 @@ form button {
   }
   .live label {
     font-size: 12px;
+  }
+}
+.live .backup {
+  margin: 24px 0;
+  padding: 22px 0;
+  border-block: 1px solid var(--line);
+}
+.backup p {
+  font-size: 13px;
+  margin: 12px 0;
+}
+.backup .fields {
+  align-items: end;
+}
+.backup select {
+  display: block;
+  color: var(--ink);
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  height: 44px;
+  border-radius: 10px;
+  background: white;
+  border: 1px solid #b4c9c2;
+  margin-top: 6px;
+  padding: 0 10px;
+}
+.backupRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 17px 0;
+  border-top: 1px solid var(--line);
+}
+.backupRow strong,
+.backupRow b {
+  display: block;
+  margin-bottom: 4px;
+}
+.backupRow b {
+  color: var(--green);
+  margin-top: 4px;
+}
+.backupRow .outline {
+  flex: none;
+}
+.backupRow .best {
+  background: #e1f3ed;
+  width: fit-content;
+  padding: 4px 8px;
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+@media (max-width: 640px) {
+  .backup .fields {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+  }
+  .live .backup button.primary {
+    margin: 0;
+    grid-column: 1/-1;
+  }
+  .backupRow {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .backup select {
+    padding: 0 4px;
+    font-size: 13px;
+  }
+}
+.plannerHero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #f5f4e7;
+  border: 1px solid #e1e6dc;
+  border-radius: 22px;
+  padding: 38px 35px;
+  margin: 26px 0 18px;
+}
+.plannerHero:after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 40%;
+  z-index: -1;
+  background: url("/express.svg") center/cover;
+  mask-image: linear-gradient(90deg, transparent, #000 42%);
+}
+.plannerHero h1 {
+  font-size: clamp(30px, 3.25vw, 44px);
+  letter-spacing: -1.9px;
+  margin: 9px 0;
+}
+.plannerHero p {
+  max-width: 355px;
+  font-size: 16px;
+  color: #324d4c;
+}
+.kicker,
+.planner strong,
+.stored,
+.actions,
+.submitPlan {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.kicker {
+  font-weight: 650;
+  color: var(--green);
+  font-size: 13px;
+}
+.live .planner {
+  padding: 28px 32px;
+}
+.live .planner .routes {
+  margin: 25px 0 4px;
+  gap: 30px;
+}
+.live .planner h2 {
+  font-size: 23px;
+}
+.live .planner form > p {
+  margin: 9px 0 18px;
+}
+.planner strong {
+  font-size: 15px;
+}
+.planner strong svg {
+  color: var(--green);
+}
+.live .planner button.link,
+.live .planner a.link {
+  font-size: 13px;
+  min-height: 34px;
+  text-decoration: none;
+}
+.planner .link svg {
+  width: 15px;
+}
+.planner summary span {
+  margin-left: auto;
+}
+.planner select,
+.interchange select {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 15px;
+  padding: 12px;
+  background: white;
+  border-radius: 10px;
+  border: 1px solid #bdcec8;
+  color: var(--ink);
+  margin-top: 6px;
+}
+.interchange {
+  display: block;
+  margin-top: 15px;
+}
+.live .planner details {
+  margin-top: 0;
+  padding-top: 9px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.live .planner input {
+  background: #f8faf9;
+  border-color: #d5dfdc;
+  height: 48px;
+}
+.submitPlan {
+  gap: 20px;
+  margin-top: 20px;
+}
+.submitPlan small {
+  max-width: 350px;
+}
+.live .submitPlan button.primary,
+.live .actions button.primary {
+  margin: 0;
+  white-space: nowrap;
+}
+.stored {
+  margin-top: 12px;
+}
+.live .choices {
+  margin-top: 18px;
+  max-height: 400px;
+  overflow: auto;
+}
+.choices button {
+  border-top: 1px solid var(--line);
+  padding: 14px 2px;
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+}
+.choices button:hover {
+  background: #eef8f4;
+}
+.live .report {
+  scroll-margin-top: 8px;
+}
+.live .resultBand {
+  padding: 19px 22px;
+  border-radius: 12px;
+  background: #e3f5ed;
+  margin-top: 19px;
+}
+.live .resultBand h3 {
+  margin: 0 0 4px;
+}
+.resultBand.risk {
+  background: #ffeee7;
+  color: #a33319;
+}
+.resultBand.tight {
+  background: #fff2cc;
+}
+.resultBand.unknown {
+  background: #f3f5f6;
+}
+.live .reportLeg {
+  background: white;
+  border: 1px solid var(--line);
+}
+.live .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+}
+@media (max-width: 760px) {
+  .plannerHero {
+    margin-top: 16px;
+    padding: 21px;
+  }
+  .plannerHero:after {
+    background-position: 43% center;
+    inset: 0 0 0 36%;
+  }
+  .plannerHero p {
+    max-width: 230px;
+    font-size: 14px;
+  }
+  .live .planner {
+    padding: 17px;
+  }
+  .live .planner h2 {
+    font-size: 20px;
+  }
+  .live .planner .routes {
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .planner .fields {
+    margin-top: 7px;
+  }
+  .live .submitPlan {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .live .submitPlan small {
+    max-width: none;
+  }
+  .live .finder .fields {
+    flex-wrap: wrap;
+  }
+  .live .finder label:last-child {
+    flex: 1 0 100%;
+  }
+  .live .actions button {
+    width: 100%;
+  }
+  .live .report {
+    padding: 18px 15px;
+  }
+  .live .report .routes {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .live .reportLeg {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .live .reportLeg h3 {
+    font-size: 16px;
+  }
+}
+@media (max-width: 540px) {
+  .plannerHero {
+    padding: 18px 15px;
+    min-height: 175px;
+  }
+  .plannerHero h1 {
+    font-size: clamp(23px, 6.6vw, 31px);
+    letter-spacing: -1px;
+  }
+  .plannerHero p {
+    font-size: 13px;
+    max-width: 53%;
+  }
+  .plannerHero:after {
+    inset: 0;
+    background-size: auto 141px;
+    background-repeat: no-repeat;
+    background-position: calc(100% + 69px) bottom;
+    mask-image:
+      linear-gradient(90deg, transparent 35%, #000 75%),
+      linear-gradient(0deg, #000 40%, transparent 75%);
+    mask-composite: intersect;
+  }
+  .live .planner button.link,
+  .live .planner a.link {
+    font-size: 12px;
+  }
+  .live .planner strong {
+    font-size: 14px;
+  }
+  .live .planner input {
+    font-size: 16px;
+  }
+  .live .planner input[type="date"] {
+    font-size: 14px;
+  }
+  .live .report .between {
+    flex-wrap: wrap;
+  }
+  .live .report .backupRow {
+    overflow-wrap: anywhere;
+  }
+  .live .report .routes small {
+    font-size: 11px;
+  }
+  .live .report .verdict {
+    font-size: 15px;
+  }
+}
+.live .planner button.link {
+  width: auto;
+  white-space: nowrap;
+}
+.live .planner .routes strong {
+  white-space: nowrap;
+}
+.live .resultBand small {
+  margin-top: 8px;
+}
+@media (max-width: 385px) {
+  .live .planner .routes strong {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .live .planner .routes .link {
+    gap: 4px;
+  }
+  .live .planner h2 {
+    font-size: 17px;
+  }
+  .plannerHero:after {
+    background-size: auto 128px;
   }
 }

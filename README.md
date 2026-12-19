@@ -1,8 +1,8 @@
 # RailGuard
 
-Can a passenger arriving at 10:35 make a 10:45 departure with a 16-minute transfer?
-The connection is six minutes short. Run the fictional New Delhi replay to see
-how a second delay changes the answer.
+RailGuard helps you decide whether to change trains or find a later departure.
+Check two train runs, select a shared station, adjust the time you need, and
+compare backups. The offline replay demonstrates the same transfer calculation.
 
 ## Mobile dashboard
 
@@ -14,17 +14,18 @@ with `python3 -m venv .venv` if needed. From the repository root run
     .venv/bin/python -m backend.dashboard
 
 Open [the local dashboard](http://127.0.0.1:8765). The server listens only on
-loopback. Stop it with Ctrl+C. After installing dependencies, building and
-running the simulation and historical lookup work offline. Live check needs
+loopback. Stop it with Ctrl+C. After installation the build, simulation and
+historical lookup work offline. Live check needs
 internet access. No cloud account or API key is required.
 
-- The starting snapshot is the simulated six-minute shortfall. Play the
+- The dashboard opens on **Live check**. No provider request runs on load.
+- **Journey replay** opens a simulated six-minute shortfall. Play the
   four-step replay, pause or select a step. Expand **Why this result?** for
   the calculation and simulated alerts. The reset arrow restores defaults.
 - **Edit transfer** changes allowances. Editing either train time creates a
   single custom snapshot on the same date in IST. Journey settings and the
   selected step persist in browser local storage.
-- **Later trains** shows fictional, unverified alternatives in departure
+- **Later trains** inside the replay shows fictional, unverified alternatives in departure
   order. Verify actual operating status and tickets separately.
 - **Historical risk** looks up an independent, real timetable pair with a
   fixed 16-minute requirement. Change both train numbers and times to
@@ -40,37 +41,55 @@ Playwright starts the server if necessary and checks five viewport widths.
 The interface bundles Inter and Manrope via Fontsource (SIL Open Font License)
 and Lucide icons (ISC). The train illustration is local SVG artwork.
 
-## Live check at New Delhi
+## Plan a connection
 
-Open [Live check](http://127.0.0.1:8765/#live). Enter two five-digit train
-numbers and the date each train leaves its origin in India. Choose a pair
-scheduled to connect at NDLS on the same local day. The prefilled pair is
-an example, with no guarantee of service on any specific date.
+1. Open [Live check](http://127.0.0.1:8765/#live). Enter the five-digit numbers
+   and the dates each train leaves its origin. Or use **Find train** on either
+   leg to search by exact station codes and boarding date. RailGuard derives
+   the origin date using the day of the boarding stop. All times are in IST.
+2. Set the walking, luggage and boarding minutes under **Transfer time**.
+   Choose **Check live status**. For multiple shared stops, check the selected
+   interchange and change it if needed. The planner accepts scheduled gaps
+   greater than zero and up to 24 hours, including overnight connections.
+   It excludes ambiguous repeated stops, different stations and non-stops.
+3. In the transfer report, choose your destination from downstream stops.
+   **Find later trains** searches one departure date at a time. Select the
+   second date to check the rest of the 24-hour window. Nearby stations,
+   cancelled services, original trains, duplicates and passed departures
+   are excluded. The window starts at the outgoing estimate when fresh,
+   otherwise at its scheduled time.
+4. Timetable matches are unverified. Select **Check train** for each option
+   of interest. The app rechecks the stop, run date, timetable and destination.
+   Live margins below 15 minutes are excluded. The earliest qualifying option
+   among checked services is highlighted. **Use this train** replaces the
+   outgoing leg in the plan. **Undo** restores the previous selection.
+   This does not book or cancel tickets, verify platform access or check seats.
+5. **Save journey** stores one plan in this browser, including train numbers,
+   dates, selected stops and allowances. Reloading restores the inputs without
+   contacting the provider. Use **Remove** to clear the stored plan.
 
-**Check live status** makes two direct browser requests to
-[Loko](https://loko.devh.in/docs), a third-party Indian Railways data service.
-It sends train numbers, origin dates and the provider selection. Like any
-external website, Loko sees the client IP. No booking details, API keys or
-payment credentials are used. Loko documents free interactive client access
-and a four-request-per-second limit. Do not automate lookups, scrape, or
-run server-side polling. Availability and response formats can change.
+### Data and limitations
 
-The client checks the run date, direction and unique stopping point. It sends
-two stop summaries to the loopback-only `POST /live/assessment` handler.
-The server uses provider observation times and the shared transfer engine.
-A local check every 30 seconds ages those same observations without querying
-Loko. Refresh manually for new data. A failed refresh marks the old report
-as previous and hides its verdict. The dashboard never substitutes simulated
-estimates for missing live data.
+Live coverage depends on [Loko](https://loko.devh.in/docs), a third-party
+source. Its free interactive API requires no key or payment details. Each
+route search sends two station codes and a date. A journey check sends one
+train number and origin date per leg. Checking a backup sends that train's
+number and origin date. The browser connects directly to the provider, which
+sees the client IP. No PNR is collected. Respect the four requests per second
+limit. Do not automate provider lookups or scrape the service.
 
-- The margin uses two provider estimates and a fixed 16-minute allowance.
-  Missing estimates, reports aged 30 minutes or more and departures in
-  the past have no current margin. Confirm times with station staff.
-- The calibrated probability uses the **original scheduled times** of the
-  selected trains. It estimates historical shortfalls on completed runs.
-  It is independent of current delays. Unsupported pairs have no probability.
-- Live alternatives, passenger boarding predictions, real alerts and background
-  provider monitoring are outside this local check. Later trains remain fictional.
+The local server processes stop summaries via `POST /live/assessment` and
+`POST /live/alternatives`. Every 30 seconds the browser asks only the local
+server to age existing observations. Provider refreshes require user action.
+Reports aged 15–29 minutes are provisional. Missing or stale reports have no
+live margin. Failed checks suppress the previous verdict. Always verify
+current operations with station staff.
+
+For both original and replacement trains, historical probability is available
+only for exact supported New Delhi schedules on the same local date with a
+16-minute allowance. Other stations can use live timing calculations wherever
+the provider supplies the required fields. No live results feed back into
+training. Historical risk is independent of today's delays.
 
 The browser suite intercepts Loko requests with test responses. Python tests
 use an injected clock. No API calls are needed for automated regression tests.

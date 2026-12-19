@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState, FormEvent } from "react";
 import {
   TrainFront,
+  Search,
+  ArrowRight,
+  ArrowLeft,
+  Bookmark,
+  Check,
   Clock3,
+  SlidersHorizontal,
   Radio,
-  ChartNoAxesCombined,
   RefreshCw,
-  Info,
+  ChartNoAxesCombined,
 } from "lucide-react";
-import { Leg, trainStatus } from "./loko";
+import { Alternatives } from "./alternatives";
+import { Finder } from "./finder";
+import { Leg, connections, trainStops } from "./loko";
 
 const ist = "Asia/Kolkata";
 const today = () =>
@@ -25,6 +32,44 @@ const clock = (seconds: number) =>
     hour: "2-digit",
     minute: "2-digit",
   }).format(seconds * 1000);
+type Plan = {
+  numbers: string[];
+  dates: string[];
+  allowances: number[];
+  station: string;
+  destination: string;
+};
+const storage = "railguard.saved.v1";
+function savedPlan(): Plan | null {
+  try {
+    const plan = JSON.parse(localStorage.getItem(storage) || "null");
+    if (
+      plan &&
+      [plan.numbers, plan.dates].every(
+        (v) =>
+          Array.isArray(v) &&
+          v.length === 2 &&
+          v.every((x) => typeof x === "string"),
+      ) &&
+      Array.isArray(plan.allowances) &&
+      plan.allowances.length === 3 &&
+      plan.allowances.every(Number.isInteger) &&
+      typeof plan.station === "string" &&
+      typeof plan.destination === "string"
+    )
+      return plan;
+  } catch {}
+  return null;
+}
+function blank(): Plan {
+  return {
+    numbers: ["", ""],
+    dates: [today(), today()],
+    allowances: [8, 5, 3],
+    station: "",
+    destination: "",
+  };
+}
 type Assessment = {
   status: string;
   usableMin: number | null;
@@ -33,7 +78,7 @@ type Assessment = {
   historical: { shortfallProbability: number | null };
 };
 const waiting: Record<string, string> = {
-  past: "The departure time has passed.",
+  past: "The departure has passed. Look for a later train below.",
   missing: "A live estimate or observation time is missing.",
   stale: "An update is at least 30 minutes old.",
 };
@@ -43,38 +88,71 @@ const status: Record<string, string> = {
   WATCH: "Watch",
   COMFORTABLE: "Comfortable",
 };
-
-async function assess(legs: Leg[]): Promise<Assessment> {
+async function assess(legs: Leg[], allowances: number[]): Promise<Assessment> {
   const res = await fetch("/live/assessment", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ legs }),
+    body: JSON.stringify({ legs, allowances }),
   });
   if (!res.ok)
     throw Error(
-      "Check both train dates. New Delhi departure must follow arrival on the same day, with valid timestamps.",
+      "Check both start dates and the transfer times. The scheduled departure must be within 24 hours after arrival.",
     );
   return res.json();
 }
-
+type Snapshot = { pairs: Leg[][]; index: number; result: Assessment };
 export function Live() {
-  const [snapshot, setSnapshot] = useState<{
-    legs: Leg[];
-    result: Assessment;
-  }>();
+  const [saved, save] = useState(savedPlan);
+  const [plan, setPlan] = useState<Plan>(() => saved ?? blank());
+  const [finder, find] = useState<number | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [undo, setUndo] = useState<{ plan: Plan; snapshot: Snapshot }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [edited, edit] = useState(false);
+  const [storageError, setStorageError] = useState(false);
   const next = useRef(0);
-  const legs = snapshot?.legs;
-  // Age the cached reports on loopback only. Never refresh Loko in the background.
+  const report = useRef<HTMLElement>(null);
+  const legs = snapshot?.pairs[snapshot.index];
+  const result = snapshot?.result;
+  const score = result?.historical.shortfallProbability;
+  const previous = !!error || busy || edited;
+  const required = plan.allowances.reduce((a, b) => a + b, 0);
+  const isSaved = JSON.stringify(plan) === JSON.stringify(saved);
+  function forget() {
+    try {
+      localStorage.removeItem(storage);
+      save(null);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
+  function remember() {
+    try {
+      if (isSaved) {
+        localStorage.removeItem(storage);
+        save(null);
+      } else {
+        localStorage.setItem(storage, JSON.stringify(plan));
+        save(plan);
+      }
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
+  // Recheck observation age locally, never poll the external API.
   useEffect(() => {
-    if (!legs || busy || error || edited) return;
+    if (!legs || previous) return;
     let current = true;
     async function age() {
       try {
-        const result = await assess(legs!);
-        if (current) setSnapshot({ legs: legs!, result });
+        const updated = await assess(legs!, plan.allowances);
+        if (current)
+          setSnapshot((s) =>
+            s && s.pairs[s.index] === legs ? { ...s, result: updated } : s,
+          );
       } catch {
         if (current)
           setError(
@@ -89,126 +167,365 @@ export function Live() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", age);
     };
-  }, [legs, busy, error, edited]);
-
-  async function check(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  }, [legs, previous, plan.allowances]);
+  function change(p: Plan) {
+    setPlan(p);
+    edit(true);
+    setError("");
+    setUndo(undefined);
+  }
+  function update(
+    field: "dates" | "numbers" | "allowances",
+    index: number,
+    value: string | number,
+  ) {
+    change({
+      ...plan,
+      [field]: plan[field].map((v, i) => (i === index ? value : v)),
+      ...(field === "allowances" ? {} : { station: "", destination: "" }),
+    });
+  }
+  async function show(
+    pairs: Leg[][],
+    index: number,
+    p: Plan,
+    switching = false,
+  ) {
+    const selected = pairs[index];
+    const result = await assess(selected, p.allowances);
+    if (
+      switching &&
+      (result.usableMin === null ||
+        result.usableMin < 15 ||
+        result.freshness === "provisional")
+    )
+      throw Error(
+        "This transfer is no longer confirmed. Check the journey again.",
+      );
+    setPlan({ ...p, station: selected[0].station });
+    setSnapshot({ pairs, index, result });
+    edit(false);
+    requestAnimationFrame(() =>
+      report.current?.scrollIntoView({ block: "start" }),
+    );
+  }
+  async function run(action: () => Promise<void>) {
     if (busy) return;
-    if (Date.now() < next.current) {
-      setError("Please wait a moment before checking again.");
-      return;
-    }
-    const data = new FormData(e.currentTarget);
-    const values = ["Incoming", "Outgoing"].map((label) => [
-      String(data.get(label)),
-      String(data.get(label + " date")),
-    ]);
-    if (values[0][0] === values[1][0]) {
-      setError("Choose two different trains.");
-      return;
-    }
-    next.current = Date.now() + 1500;
     setBusy(true);
     setError("");
-    edit(false);
     try {
-      const reports = await Promise.all(
-        values.map(([number, start], i) => trainStatus(number, start, i === 0)),
-      );
-      const result = await assess(reports);
-      setSnapshot({ legs: reports, result });
+      await action();
     } catch (err) {
       setError(
         err instanceof Error && err.name === "Error"
           ? err.message
-          : "Could not reach or verify Loko. Try again or check station information.",
+          : "Could not reach or verify Loko. Check station information or try again.",
       );
     } finally {
       setBusy(false);
     }
   }
-  const result = snapshot?.result;
-  const score = result?.historical.shortfallProbability;
-  const previous = !!error || busy || edited;
+  async function check(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    if (plan.numbers[0] === plan.numbers[1]) {
+      setError("Choose two different trains.");
+      return;
+    }
+    if (Date.now() < next.current) {
+      setError("Please wait a moment before checking again.");
+      return;
+    }
+    next.current = Date.now() + 1500;
+    setUndo(undefined);
+    await run(async () => {
+      const [a, b] = await Promise.all(
+        plan.numbers.map((number, i) =>
+          trainStops(number, plan.dates[i], i === 0),
+        ),
+      );
+      const pairs = connections(a, b);
+      if (!pairs.length)
+        throw Error(
+          "No shared stop with a later departure within 24 hours. Check the train numbers, direction and start dates.",
+        );
+      const match = pairs.findIndex(([leg]) => leg.station === plan.station);
+      if (plan.station && match < 0)
+        throw Error(
+          "The chosen transfer stop is unavailable on these runs. Check the dates or select other trains.",
+        );
+      await show(pairs, Math.max(0, match), plan);
+    });
+  }
+  function choose(train: Leg, destination: string) {
+    if (!legs || !snapshot) return;
+    run(async () => {
+      await show(
+        [[legs[0], train]],
+        0,
+        {
+          ...plan,
+          numbers: [legs[0].train, train.train],
+          dates: [legs[0].start, train.start],
+          destination,
+        },
+        true,
+      );
+      setUndo({ snapshot, plan });
+    });
+  }
   return (
     <div className="live">
-      <div className="intro">
-        <h1>Live transfer check</h1>
-        <p>New Delhi (NDLS) · Local times in IST · 16-minute transfer</p>
+      <div className="plannerHero">
+        <span className="kicker">
+          <Radio /> Indian Railways · IST
+        </span>
+        <h1>Will I make my train?</h1>
+        <p>Check your transfer and find a later train if time is tight.</p>
       </div>
-      <form
-        className="card"
-        onSubmit={check}
-        onChange={() => {
-          edit(true);
-          setError("");
-        }}
-      >
-        <div className="routes">
-          {["Incoming", "Outgoing"].map((label, i) => (
-            <fieldset key={label} disabled={busy}>
-              <legend>
-                <TrainFront />
-                {label} train
-              </legend>
-              <div className="fields">
-                <label>
-                  Train number
-                  <input
-                    aria-label={label + " train number"}
-                    name={label}
-                    type="text"
-                    required
-                    pattern="[0-9]{5}"
-                    maxLength={5}
-                    title="Five-digit train number"
-                    inputMode="numeric"
-                    defaultValue={i ? "12045" : "11842"}
-                  />
-                </label>
-                <label>
-                  Start date
-                  <input
-                    aria-label={label + " start date"}
-                    name={label + " date"}
-                    type="date"
-                    required
-                    defaultValue={today()}
-                  />
-                </label>
-              </div>
-            </fieldset>
-          ))}
+      <section className="card planner">
+        <div className="between">
+          <h2>
+            {finder === null
+              ? "Your journey"
+              : finder
+                ? "Find an outgoing train"
+                : "Find an incoming train"}
+          </h2>
+          {finder !== null ? (
+            <button className="link" onClick={() => find(null)}>
+              <ArrowLeft /> Back
+            </button>
+          ) : (
+            <a className="link" href="#journey">
+              Try the replay <ArrowRight />
+            </a>
+          )}
         </div>
-        <p>
-          Use the date each train leaves its first station. Checking sends train
-          numbers and start dates from your browser to{" "}
-          <a href="https://loko.devh.in/docs" target="_blank" rel="noreferrer">
-            Loko
-          </a>
-          , a third-party service. No automatic live requests.
-        </p>
-        <button disabled={busy} className="primary">
-          {snapshot ? <RefreshCw /> : <Radio />}
-          {busy
-            ? "Checking trains…"
-            : snapshot
-              ? "Check again"
-              : "Check live status"}
-        </button>
-      </form>
+        {finder !== null ? (
+          <Finder
+            key={finder}
+            today={today()}
+            clock={clock}
+            select={(train) => {
+              const numbers = [...plan.numbers],
+                dates = [...plan.dates];
+              numbers[finder] = train.train;
+              dates[finder] = train.start;
+              change({
+                ...plan,
+                numbers,
+                dates,
+                station: finder ? train.station : train.destination,
+                destination: finder ? train.destination : plan.destination,
+              });
+              find(null);
+            }}
+          />
+        ) : (
+          <form onSubmit={check}>
+            <p>
+              Enter each train’s number and the date it leaves its first
+              station. We’ll find your shared stops.
+            </p>
+            <div className="routes">
+              {["Incoming", "Outgoing"].map((label, i) => (
+                <fieldset key={label} disabled={busy}>
+                  <div className="between">
+                    <strong>
+                      <TrainFront />
+                      {label} train
+                    </strong>
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => find(i)}
+                    >
+                      <Search />
+                      Find train
+                    </button>
+                  </div>
+                  <div className="fields">
+                    <label>
+                      Train number
+                      <input
+                        aria-label={label + " train number"}
+                        type="text"
+                        required
+                        pattern="[0-9]{5}"
+                        maxLength={5}
+                        title="Five-digit train number"
+                        inputMode="numeric"
+                        placeholder={i ? "e.g. 12045" : "e.g. 11842"}
+                        value={plan.numbers[i]}
+                        onChange={(e) => update("numbers", i, e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Start date
+                      <input
+                        aria-label={label + " start date"}
+                        type="date"
+                        required
+                        value={plan.dates[i]}
+                        onChange={(e) => update("dates", i, e.target.value)}
+                      />
+                    </label>
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+            <details>
+              <summary>
+                <SlidersHorizontal />
+                Transfer time · {Number.isFinite(required)
+                  ? required
+                  : "—"} min <span>Edit</span>
+              </summary>
+              <div className="fields">
+                {["Walking", "Luggage", "Boarding"].map((label, i) => (
+                  <label key={label}>
+                    {label} (min)
+                    <input
+                      disabled={busy}
+                      type="number"
+                      min="0"
+                      max="1440"
+                      required
+                      value={
+                        Number.isNaN(plan.allowances[i])
+                          ? ""
+                          : plan.allowances[i]
+                      }
+                      onChange={(e) =>
+                        update("allowances", i, e.target.valueAsNumber)
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            </details>
+            <div className="submitPlan">
+              <button disabled={busy} className="primary">
+                {snapshot ? <RefreshCw /> : <Radio />}
+                {busy
+                  ? "Checking…"
+                  : snapshot
+                    ? "Check again"
+                    : "Check live status"}
+              </button>
+              <small>
+                Only on request, train numbers and dates go to{" "}
+                <a
+                  href="https://loko.devh.in/docs"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Loko
+                </a>
+                . No account or PNR needed.
+              </small>
+            </div>
+            {saved && (
+              <div className="between stored">
+                <button
+                  className="link"
+                  disabled={busy}
+                  type="button"
+                  onClick={() => change(saved)}
+                >
+                  Saved · {saved.numbers.join(" → ")}
+                </button>
+                <button type="button" className="link" onClick={forget}>
+                  Remove
+                </button>
+              </div>
+            )}
+          </form>
+        )}
+      </section>
       {error && <p role="alert">{error}</p>}
-      <div aria-live="polite">
-        {legs && result && (
-          <section className="card report">
+      {legs && result && snapshot && (
+        <section
+          className="card report"
+          ref={report}
+          aria-label="Transfer report"
+        >
+          <div className="between">
             <h2>
               <Clock3 />
+              Change at {legs[0].station}
+            </h2>
+            {!previous && (
+              <button className="link" onClick={remember}>
+                {isSaved ? <Check /> : <Bookmark />}
+                {isSaved ? "Saved" : "Save journey"}
+              </button>
+            )}
+          </div>
+          {storageError && <small>Browser storage is unavailable.</small>}
+          {undo && !previous && (
+            <p role="status">
+              Switched to {legs[1].train} in your plan. No booking was made.{" "}
+              <button
+                className="link"
+                onClick={() =>
+                  run(async () => {
+                    await show(
+                      undo.snapshot.pairs,
+                      undo.snapshot.index,
+                      undo.plan,
+                    );
+                    setUndo(undefined);
+                  })
+                }
+              >
+                Undo
+              </button>
+            </p>
+          )}
+          {snapshot.pairs.length > 1 && !previous && (
+            <label className="interchange">
+              Choose a shared stop
+              <select
+                value={snapshot.index}
+                onChange={(e) =>
+                  run(() =>
+                    show(snapshot.pairs, Number(e.target.value), {
+                      ...plan,
+                      destination: "",
+                    }),
+                  )
+                }
+              >
+                {snapshot.pairs.map(([a, b], i) => (
+                  <option key={a.station} value={i}>
+                    {a.station} · {clock(a.scheduled)} → {clock(b.scheduled)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div
+            aria-live="polite"
+            className={
+              "resultBand " +
+              (previous || result.usableMin === null
+                ? "unknown"
+                : result.usableMin < 0
+                  ? "risk"
+                  : result.usableMin < 15
+                    ? "tight"
+                    : "")
+            }
+          >
+            <h3>
               {previous
                 ? "Previous report"
                 : result.usableMin === null
                   ? "Unable to confirm"
                   : status[result.status]}
-            </h2>
+            </h3>
             {previous ? (
               <p>Last known times only. Check again for a current result.</p>
             ) : result.usableMin === null ? (
@@ -221,79 +538,92 @@ export function Live() {
                   : Math.abs(result.usableMin) +
                     " min " +
                     (result.usableMin < 0 ? "short" : "to spare")}{" "}
-                after allowing 16 min.
+                after allowing {required} min.
               </p>
             )}
-            <div className="routes">
-              {legs.map((leg, i) => (
-                <div key={leg.train} className="reportLeg">
-                  <strong>
-                    {i ? "Departure" : "Arrival"} · {leg.train}
-                  </strong>
-                  <h3>
-                    {leg.expected ? clock(leg.expected) : "Timetable only"}
-                  </h3>
-                  <p>Scheduled {clock(leg.scheduled)}</p>
-                  <small>
-                    {leg.observed
-                      ? "Provider update " +
-                        clock(Date.parse(leg.observed) / 1000) +
-                        (previous ? "" : " · " + result.ages[i] + " min ago")
-                      : "Live estimate unavailable"}
-                  </small>
-                </div>
-              ))}
-            </div>
             {!previous && (
-              <>
-                <h2>
-                  <ChartNoAxesCombined />
-                  Historical risk
-                </h2>
-                {score == null ? (
-                  <p>
-                    No historical estimate for this exact train pair and
-                    timetable.
-                  </p>
-                ) : (
-                  <>
-                    <div className="score">
-                      <strong>{Math.round(score * 100)}%</strong>
-                      <progress
-                        aria-label="Historical shortfall probability"
-                        value={score}
-                        max={1}
-                      />
-                    </div>
-                    <p>
-                      Historical chance of less than 16 minutes between these
-                      trains on completed, reported runs. Based on scheduled
-                      times only. Today’s delays change the transfer margin, not
-                      this baseline.
-                    </p>
-                  </>
-                )}
-                <details>
-                  <summary>
-                    <Info />
-                    How to read this check
-                  </summary>
-                  <p>
-                    The margin subtracts 8 minutes for walking, 5 for luggage
-                    and 3 for boarding from the time between both estimates.
-                    Reports aged 15–29 minutes are provisional. At 30 minutes we
-                    stop showing a margin. The historical model cannot confirm
-                    boarding or cancellations.
-                  </p>
-                </details>
-              </>
+              <small>
+                Scheduled gap {(legs[1].scheduled - legs[0].scheduled) / 60} min
+                · Your transfer needs {required} min
+              </small>
             )}
-          </section>
-        )}
-      </div>
+          </div>
+          <div className="routes">
+            {legs.map((leg, i) => (
+              <div key={leg.train} className="reportLeg">
+                <strong>
+                  {i ? "Departure" : "Arrival"} · {leg.train}
+                </strong>
+                {leg.title && <small>{leg.title}</small>}
+                <h3>{leg.expected ? clock(leg.expected) : "Timetable only"}</h3>
+                <p>Scheduled {clock(leg.scheduled)}</p>
+                <small>
+                  {leg.observed
+                    ? "Provider update " +
+                      clock(Date.parse(leg.observed) / 1000) +
+                      (previous ? "" : " · " + result.ages[i] + " min ago")
+                    : "Live estimate unavailable"}
+                </small>
+              </div>
+            ))}
+          </div>
+          {!previous && (
+            <>
+              <Alternatives
+                key={legs[0].station + legs[1].train}
+                legs={legs}
+                clock={clock}
+                allowances={plan.allowances}
+                preferred={plan.destination}
+                onDestination={(destination) =>
+                  setPlan((p) => ({ ...p, destination }))
+                }
+                choose={choose}
+              />
+              <h2>
+                <ChartNoAxesCombined />
+                Historical risk
+              </h2>
+              {score == null ? (
+                <p>
+                  No validated estimate for this transfer. The model covers
+                  selected same-day New Delhi schedules with a 16-minute
+                  allowance.
+                </p>
+              ) : (
+                <>
+                  <div className="score">
+                    <strong>{Math.round(score * 100)}%</strong>
+                    <progress
+                      aria-label="Historical shortfall probability"
+                      value={score}
+                      max={1}
+                    />
+                  </div>
+                  <p>
+                    Historical chance of less than 16 minutes between these
+                    trains on completed, reported runs. Current delays affect
+                    your margin only.
+                  </p>
+                </>
+              )}
+              <details>
+                <summary>How the margin works</summary>
+                <p>
+                  We subtract {plan.allowances[0]} min walking,{" "}
+                  {plan.allowances[1]} min for luggage and {plan.allowances[2]}{" "}
+                  min for boarding from your estimated time between trains.
+                  Reports aged 15–29 minutes are provisional. At 30 minutes the
+                  live margin expires.
+                </p>
+              </details>
+            </>
+          )}
+        </section>
+      )}
       <p className="note">
-        Live estimates can change. Confirm service status and platforms with
-        station staff before travelling.
+        Confirm times, tickets and platforms with station staff before
+        travelling. Saved journeys stay in this browser.
       </p>
     </div>
   );

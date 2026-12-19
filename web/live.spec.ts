@@ -46,6 +46,8 @@ test("live checks are opt-in, preserve the timetable baseline and fail closed", 
     });
   });
   await page.goto("/");
+  await page.getByLabel("Incoming train number").fill("11842");
+  await page.getByLabel("Outgoing train number").fill("12045");
   await page.getByText("Live check", { exact: true }).click();
   await page.getByLabel("Incoming start date").fill(tomorrow);
   await page.getByLabel("Outgoing start date").fill(tomorrow);

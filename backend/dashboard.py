@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .api import START, calculate, validate
-from .live import assess
+from .live import assess, recommendations
 from .shortfall import predict
 
 STATIC = Path(__file__).resolve().parents[1] / "web" / "dist"
@@ -89,6 +89,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         route = {
             "/live/assessment": assess,
+            "/live/alternatives": recommendations,
             "/preview": preview,
             "/v1/historical-shortfall": predict,
         }.get(self.path)
@@ -98,7 +99,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if (
-                not 0 < length <= 2048
+                not 0 < length <= (65536 if route is recommendations else 4096)
                 or self.headers.get_content_type() != "application/json"
             ):
                 raise ValueError
