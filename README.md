@@ -27,13 +27,86 @@ and WATCH (+19). A fresh recovery closes the previous warning.
   On 409 reload current state before resubmitting. A duplicate request returns
   its original receipt. Call check with an explicit clock to age observations.
 - tests/test_connections.py maps T01–T12 to named tests. Standard unittest
-  discovery works without pytest. Pytest can also collect these tests.
+  discovery works without pytest. The integration suite below uses a separate environment.
 
-## Scope
+## Local service checks
 
-Risk cutoffs are prototype assumptions. No train data is fetched and no email
-is sent. A local lock only protects threads in this process. T08–T09 exercise
-local receipts and version checks. T11 models a provider failure flag and T12
-tests local access decisions. The web client, operator access, HTTP validation,
-durable storage, scheduled checks and SNS delivery need separate integration
-tests before deployment. Never expose the monitor directly as a web service.
+The SAM template defines an HTTP API, three Python 3.13 functions, a DynamoDB
+table with a stream, an EventBridge schedule and an SNS topic. Use these
+commands from the repository root. Lambda supplies boto3 at runtime.
+
+    python3.13 -m venv .venv-integration
+    .venv-integration/bin/python -m pip install 'moto[dynamodb,sns]==5.2.7' pytest
+    .venv-integration/bin/python -m pytest -q
+    SAM_CLI_TELEMETRY=0 sam validate --lint --region ap-south-1
+    SAM_CLI_TELEMETRY=0 sam build
+
+Moto intercepts AWS calls in the integration tests. Tests invoke the handlers
+directly with synthetic API Gateway and stream events. This checks transactions,
+receipts, scheduled aging and SNS publish behavior locally. Live IAM enforcement,
+trigger wiring, delivery to a confirmed inbox and browser behavior remain untested.
+No deployment is required.
+
+## Journey API
+
+Send JSON to `POST /v1/journeys`. The fictional timetable supports the following
+service IDs and route. Replace the timestamps for a current manual journey.
+Observations must be in the past or present. Allowances are whole minutes from
+0 to 1440 each.
+
+```json
+{
+  "source": "manual", "station": "NDLS", "destination": "JP",
+  "incoming": {"id": "DEMO-101", "origin": "LKO",
+    "expectedAt": "2026-12-20T10:35:00+05:30", "observedAt": "2026-12-20T09:58:00+05:30"},
+  "outgoing": {"id": "DEMO-202",
+    "expectedAt": "2026-12-20T10:45:00+05:30", "observedAt": "2026-12-20T09:56:00+05:30"},
+  "walkMin": 8, "personalMin": 5, "boardingMin": 3
+}
+```
+
+Creation returns 201 with the journey ID, version, decision and one-time
+`accessToken`. Store it in session storage. Send `Authorization: Bearer <token>`
+on subsequent requests. Only a token digest is persisted.
+
+- `GET /v1/journeys/{id}` returns both legs, ages, margin, alerts and unverified
+  alternatives. Manual reads refresh the decision and can advance the version.
+- `POST /v1/journeys/{id}/updates` accepts `eventId`, `expectedVersion`, `leg`
+  (incoming or outgoing), `expectedAt` and `observedAt`. Retry with the same
+  body to recover the original receipt. On 409 reload before submitting a new
+  event. Missing access returns 403 and invalid input returns 422.
+- IAM-signed `POST /v1/demo/scenarios` accepts
+  `{"journeyId":"demo","scenarioId":"fog","step":0}`. Step 0 initializes the
+  single demo once per empty table. Steps 1–3 advance it in order. Run them
+  promptly for the reference margins. Elapsed time ages the observations.
+  Only the operator can change this journey.
+
+DynamoDB stores state, event receipts and alert transitions in one conditional
+transaction per change. Only demo alerts enter the notification stream filter.
+A worker claims each delivery for 30 seconds and attempts publication up to
+three times. A crash after publication can duplicate an email. Match by event ID.
+The five-minute schedule defaults to disabled and the topic has no default
+subscriber. Keep it that way for local development. Before any live use, review
+cost controls, restrict operator IAM access, confirm a test inbox, and set a
+retention policy for journey data. The prototype keeps full receipt history.
+
+## Offline probability evaluation
+
+The API returns `missProbability: null` until real outcome data supports an
+estimate. The rules and simulated alerts are unsuitable as ground truth.
+Use a private CSV outside the repository with one pre-outcome snapshot per
+pseudonymous journey. Include only known margins and independently verified
+boarding outcomes. Use offset-aware timestamps and 1 for a missed connection
+or 0 for a successful transfer.
+
+    journeyId,predictedAt,resolvedAt,usableMin,missed
+
+    python -m analysis.calibrate /path/to/private.csv 2026-12-01T00:00:00Z
+
+The evaluator fits smoothed miss rates in the four existing margin bands using
+outcomes resolved before the cutoff. Empty bands use the overall training rate.
+Predictions made from the cutoff onward form the holdout. Journeys spanning
+the cutoff are excluded. Inspect sample counts and predicted versus observed
+rates by band. Lower Brier scores are better. Compare against the constant
+training rate and validate on representative independent data before exposing
+probabilities. Synthetic tests check arithmetic only.
