@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .api import START, calculate, validate
+from .live import assess
 from .shortfall import predict
 
 STATIC = Path(__file__).resolve().parents[1] / "web" / "dist"
@@ -66,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+            "default-src 'self'; connect-src 'self' https://lokox.devh.in; frame-ancestors 'none'; base-uri 'none'",
         )
         self.end_headers()
         self.wfile.write(data)
@@ -86,9 +87,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_body(200, path.read_bytes(), mime)
 
     def do_POST(self) -> None:
-        route = {"/preview": preview, "/v1/historical-shortfall": predict}.get(
-            self.path
-        )
+        route = {
+            "/live/assessment": assess,
+            "/preview": preview,
+            "/v1/historical-shortfall": predict,
+        }.get(self.path)
         if not route:
             self.send_error(404)
             return
@@ -103,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise TypeError
             response = route(body)
-        except (ValueError, TypeError, RecursionError):
+        except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
             self.send_body(422, b'{"error":"Check the inputs"}', "application/json")
             return
         self.send_body(200, json.dumps(response).encode(), "application/json")

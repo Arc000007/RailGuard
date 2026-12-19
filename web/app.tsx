@@ -1,3 +1,4 @@
+import { Live } from "./live";
 import { useState, useEffect, useRef, FormEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -373,7 +374,14 @@ function App() {
   const [attempt, retry] = useState(0);
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
-    const changed = () => setHash(location.hash);
+    const changed = () => {
+      setHash(location.hash);
+      play(false);
+      requestAnimationFrame(() => {
+        if (location.hash === "#live") window.scrollTo(0, 0);
+        else document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      });
+    };
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
   }, []);
@@ -458,6 +466,7 @@ function App() {
           <nav>
             {[
               ["journey", "Journey"],
+              ["live", "Live check"],
               ["later", "Later trains"],
               ["history", "Historical risk"],
             ].map(([key, label]) => (
@@ -476,7 +485,7 @@ function App() {
           <div className="tools">
             <span className="badge">
               <span />
-              Simulation
+              {hash === "#live" ? "New Delhi" : "Simulation"}
             </span>
             <button
               aria-label="Help"
@@ -489,241 +498,255 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        <div className="between intro">
-          <div>
-            <h1>New Delhi transfer</h1>
-            <div className="meta">
-              <span>
-                Lucknow <ArrowRight /> Jaipur
-              </span>
-              <span>
-                <CalendarDays />
-                20 Dec 2026
-              </span>
-              <span>
-                <Clock3 />
-                {time(frame.clock)} IST
-              </span>
-            </div>
-          </div>
-          <button
-            className="outline"
-            aria-label="Edit transfer"
-            onClick={() => show("edit")}
-          >
-            <SlidersHorizontal />
-            <span>Edit transfer</span>
-          </button>
-        </div>
-        <div className="hero card">
-          <div className="scene">
-            <div className="copy" aria-live="polite" aria-atomic="true">
-              <div
-                className={
-                  "status " + (alert ? "danger" : margin < 15 ? "amber" : "")
-                }
-              >
-                {alert ? (
-                  <TriangleAlert />
-                ) : margin < 15 ? (
-                  <Clock3 />
-                ) : (
-                  <Check />
-                )}
-                {labels[d.status]}
+        {hash === "#live" ? (
+          <Live />
+        ) : (
+          <>
+            <div className="between intro">
+              <div>
+                <h1>New Delhi transfer</h1>
+                <div className="meta">
+                  <span>
+                    Lucknow <ArrowRight /> Jaipur
+                  </span>
+                  <span>
+                    <CalendarDays />
+                    20 Dec 2026
+                  </span>
+                  <span>
+                    <Clock3 />
+                    {time(frame.clock)} IST
+                  </span>
+                </div>
               </div>
-              <h2>
-                {margin === 0
-                  ? "No spare time"
-                  : Math.abs(margin) +
-                    " minute" +
-                    (Math.abs(margin) === 1 ? "" : "s") +
-                    (alert ? " short" : " to spare")}
-              </h2>
-              <p>
-                {d.availableMin < 0 ? (
-                  <>
-                    Departs <b>{-d.availableMin} min</b> before arrival.
-                  </>
-                ) : (
-                  <>
-                    <b>{d.availableMin} min</b> available{" "}
-                    <span className="sep">·</span>{" "}
-                    <span className="required">
-                      <b>{d.requiredMin} min</b> needed
-                    </span>
-                  </>
-                )}
-              </p>
-              <a className="primary" href="#later" onClick={() => play(false)}>
-                View later trains <ArrowRight />
-              </a>
-            </div>
-          </div>
-          <div className="replay">
-            <div className="replayTitle">
               <button
-                className="play"
-                aria-label={
-                  playing
-                    ? "Pause replay"
-                    : paused
-                      ? "Resume replay"
-                      : "Play replay"
-                }
-                onClick={() => {
-                  if (playing) {
-                    play(false);
-                    setPaused(true);
-                    return;
-                  }
-                  if (settings.custom) reset();
-                  else if (!paused) setIndex(0);
-                  play(true);
-                }}
+                className="outline"
+                aria-label="Edit transfer"
+                onClick={() => show("edit")}
               >
-                {playing ? <Pause /> : <Play />}
-              </button>
-              <strong>
-                {settings.custom ? "Custom times" : "Journey replay"}
-              </strong>
-              <button
-                className="icon reset"
-                onClick={reset}
-                aria-label="Reset journey"
-              >
-                <RotateCcw />
+                <SlidersHorizontal />
+                <span>Edit transfer</span>
               </button>
             </div>
-            {!settings.custom ? (
-              <div className="steps">
-                {steps.map((label, i) => (
-                  <button
-                    key={i}
-                    className={index === i ? "active" : index > i ? "past" : ""}
-                    aria-pressed={index === i}
-                    onClick={() => select(i)}
+            <div className="hero card">
+              <div className="scene">
+                <div className="copy" aria-live="polite" aria-atomic="true">
+                  <div
+                    className={
+                      "status " +
+                      (alert ? "danger" : margin < 15 ? "amber" : "")
+                    }
                   >
-                    <span>{index > i ? <Check /> : i + 1}</span>
-                    {i === 3 && frames[3].decision.usableMin < 15
-                      ? "Later train"
-                      : label}
+                    {alert ? (
+                      <TriangleAlert />
+                    ) : margin < 15 ? (
+                      <Clock3 />
+                    ) : (
+                      <Check />
+                    )}
+                    {labels[d.status]}
+                  </div>
+                  <h2>
+                    {margin === 0
+                      ? "No spare time"
+                      : Math.abs(margin) +
+                        " minute" +
+                        (Math.abs(margin) === 1 ? "" : "s") +
+                        (alert ? " short" : " to spare")}
+                  </h2>
+                  <p>
+                    {d.availableMin < 0 ? (
+                      <>
+                        Departs <b>{-d.availableMin} min</b> before arrival.
+                      </>
+                    ) : (
+                      <>
+                        <b>{d.availableMin} min</b> available{" "}
+                        <span className="sep">·</span>{" "}
+                        <span className="required">
+                          <b>{d.requiredMin} min</b> needed
+                        </span>
+                      </>
+                    )}
+                  </p>
+                  <a
+                    className="primary"
+                    href="#later"
+                    onClick={() => play(false)}
+                  >
+                    View later trains <ArrowRight />
+                  </a>
+                </div>
+              </div>
+              <div className="replay">
+                <div className="replayTitle">
+                  <button
+                    className="play"
+                    aria-label={
+                      playing
+                        ? "Pause replay"
+                        : paused
+                          ? "Resume replay"
+                          : "Play replay"
+                    }
+                    onClick={() => {
+                      if (playing) {
+                        play(false);
+                        setPaused(true);
+                        return;
+                      }
+                      if (settings.custom) reset();
+                      else if (!paused) setIndex(0);
+                      play(true);
+                    }}
+                  >
+                    {playing ? <Pause /> : <Play />}
                   </button>
-                ))}
-              </div>
-            ) : (
-              <button className="link" onClick={reset}>
-                Restore scheduled replay
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="grid">
-          <section className="card connection">
-            <div className="between">
-              <h2>
-                <ArrowRightLeft />
-                Your connection
-              </h2>
-              <span className={"margin " + (alert ? "negative" : "")}>
-                {signed(margin)} min
-              </span>
-            </div>
-            {(["incoming", "outgoing"] as const).map((leg, i) => (
-              <div className="leg" key={leg}>
-                <div className="train">
-                  <TrainFront />
-                </div>
-                <div>
                   <strong>
-                    {i ? "New Delhi → Jaipur" : "Lucknow → New Delhi"}
+                    {settings.custom ? "Custom times" : "Journey replay"}
                   </strong>
-                  <small>
-                    DEMO-{i ? "202" : "101"} ·{" "}
-                    {d.ages[i] ? d.ages[i] + " min ago" : "Just updated"}
-                  </small>
+                  <button
+                    className="icon reset"
+                    onClick={reset}
+                    aria-label="Reset journey"
+                  >
+                    <RotateCcw />
+                  </button>
                 </div>
-                <div>
-                  <strong>{time(frame[leg].expectedAt)}</strong>
-                  <small>{i ? "Departs" : "Arrives"}</small>
-                </div>
+                {!settings.custom ? (
+                  <div className="steps">
+                    {steps.map((label, i) => (
+                      <button
+                        key={i}
+                        className={
+                          index === i ? "active" : index > i ? "past" : ""
+                        }
+                        aria-pressed={index === i}
+                        onClick={() => select(i)}
+                      >
+                        <span>{index > i ? <Check /> : i + 1}</span>
+                        {i === 3 && frames[3].decision.usableMin < 15
+                          ? "Later train"
+                          : label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <button className="link" onClick={reset}>
+                    Restore scheduled replay
+                  </button>
+                )}
               </div>
-            ))}
-            <div className="between needed">
-              <strong>Transfer time needed</strong>
-              <b>{d.requiredMin} min</b>
             </div>
-            <div className="factors">
-              {factors.map(({ icon: Icon, label, value }) => (
-                <span key={label}>
-                  <Icon />
-                  {label} <b>{value} min</b>
-                </span>
+            <div className="grid">
+              <section className="card connection">
+                <div className="between">
+                  <h2>
+                    <ArrowRightLeft />
+                    Your connection
+                  </h2>
+                  <span className={"margin " + (alert ? "negative" : "")}>
+                    {signed(margin)} min
+                  </span>
+                </div>
+                {(["incoming", "outgoing"] as const).map((leg, i) => (
+                  <div className="leg" key={leg}>
+                    <div className="train">
+                      <TrainFront />
+                    </div>
+                    <div>
+                      <strong>
+                        {i ? "New Delhi → Jaipur" : "Lucknow → New Delhi"}
+                      </strong>
+                      <small>
+                        DEMO-{i ? "202" : "101"} ·{" "}
+                        {d.ages[i] ? d.ages[i] + " min ago" : "Just updated"}
+                      </small>
+                    </div>
+                    <div>
+                      <strong>{time(frame[leg].expectedAt)}</strong>
+                      <small>{i ? "Departs" : "Arrives"}</small>
+                    </div>
+                  </div>
+                ))}
+                <div className="between needed">
+                  <strong>Transfer time needed</strong>
+                  <b>{d.requiredMin} min</b>
+                </div>
+                <div className="factors">
+                  {factors.map(({ icon: Icon, label, value }) => (
+                    <span key={label}>
+                      <Icon />
+                      {label} <b>{value} min</b>
+                    </span>
+                  ))}
+                </div>
+                <details>
+                  <summary>
+                    <Info />
+                    Why this result?
+                    <ChevronDown />
+                  </summary>
+                  <p>
+                    {time(frame.outgoing.expectedAt)} departure −{" "}
+                    {time(frame.incoming.expectedAt)} arrival = {d.availableMin}{" "}
+                    min available. Subtract {d.requiredMin} min for your
+                    transfer to get {signed(margin)} min.{" "}
+                    {alert
+                      ? "The time between trains falls short of your allowance."
+                      : margin < 15
+                        ? "A margin below 15 minutes is tight."
+                        : "You have at least 15 minutes beyond your allowance."}
+                  </p>
+                  <p>
+                    Simulated alerts:{" "}
+                    {frame.alerts.map((a) => labels[a]).join(" → ") || "None"}
+                  </p>
+                </details>
+              </section>
+              <Historical />
+            </div>
+            <section id="later" className="card">
+              <h2>
+                <TrainFront />
+                Later trains
+              </h2>
+              <p>
+                New Delhi → Jaipur · Fictional timetable · All services
+                unverified
+              </p>
+              {frame.alternatives.map((option, i) => (
+                <div className="option" key={option.id}>
+                  <div>
+                    <strong>{time(option.expectedAt)} IST</strong>
+                    <small>{option.expectedAt.slice(8, 10)} Dec 2026</small>
+                  </div>
+                  <div>
+                    {option.id}
+                    {!i && <small className="best">Earliest option</small>}
+                  </div>
+                  <div>
+                    <strong>{signed(option.usableMin)} min</strong>
+                    <small>to spare</small>
+                  </div>
+                </div>
               ))}
-            </div>
-            <details>
-              <summary>
-                <Info />
-                Why this result?
-                <ChevronDown />
-              </summary>
-              <p>
-                {time(frame.outgoing.expectedAt)} departure −{" "}
-                {time(frame.incoming.expectedAt)} arrival = {d.availableMin} min
-                available. Subtract {d.requiredMin} min for your transfer to get{" "}
-                {signed(margin)} min.{" "}
-                {alert
-                  ? "The time between trains falls short of your allowance."
-                  : margin < 15
-                    ? "A margin below 15 minutes is tight."
-                    : "You have at least 15 minutes beyond your allowance."}
-              </p>
-              <p>
-                Simulated alerts:{" "}
-                {frame.alerts.map((a) => labels[a]).join(" → ") || "None"}
-              </p>
-            </details>
-          </section>
-          <Historical />
-        </div>
-        <section id="later" className="card">
-          <h2>
-            <TrainFront />
-            Later trains
-          </h2>
-          <p>
-            New Delhi → Jaipur · Fictional timetable · All services unverified
-          </p>
-          {frame.alternatives.map((option, i) => (
-            <div className="option" key={option.id}>
-              <div>
-                <strong>{time(option.expectedAt)} IST</strong>
-                <small>{option.expectedAt.slice(8, 10)} Dec 2026</small>
-              </div>
-              <div>
-                {option.id}
-                {!i && <small className="best">Earliest option</small>}
-              </div>
-              <div>
-                <strong>{signed(option.usableMin)} min</strong>
-                <small>to spare</small>
-              </div>
-            </div>
-          ))}
-          {!frame.alternatives.length && (
-            <p>
-              No qualifying departure within 24 hours. Check station
-              information.
-            </p>
-          )}
-          <small>
-            Only departures with at least 15 minutes to spare are shown. Confirm
-            availability before travelling.
-          </small>
-        </section>
-        <footer>
-          <MapPin /> New Delhi (NDLS) · Simulation only · No live train data
-        </footer>
+              {!frame.alternatives.length && (
+                <p>
+                  No qualifying departure within 24 hours. Check station
+                  information.
+                </p>
+              )}
+              <small>
+                Only departures with at least 15 minutes to spare are shown.
+                Confirm availability before travelling.
+              </small>
+            </section>
+            <footer>
+              <MapPin /> New Delhi (NDLS) · Fictional journey · Simulation only
+            </footer>
+          </>
+        )}{" "}
       </main>
       {dialog === "edit" && (
         <Editor
@@ -738,6 +761,10 @@ function App() {
       )}
       {dialog === "help" && (
         <Modal title="Using RailGuard" close={() => open("")}>
+          <p>
+            For real trains, open Live check and enter the date each train
+            leaves its first station.
+          </p>
           <p>
             Play the four-step journey or select a step to see how a delay
             changes your transfer. Edit your walking, luggage and boarding

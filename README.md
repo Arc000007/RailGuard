@@ -15,7 +15,8 @@ with `python3 -m venv .venv` if needed. From the repository root run
 
 Open [the local dashboard](http://127.0.0.1:8765). The server listens only on
 loopback. Stop it with Ctrl+C. After installing dependencies, building and
-running the dashboard needs no internet, credentials or cloud resources.
+running the simulation and historical lookup work offline. Live check needs
+internet access. No cloud account or API key is required.
 
 - The starting snapshot is the simulated six-minute shortfall. Play the
   four-step replay, pause or select a step. Expand **Why this result?** for
@@ -38,6 +39,41 @@ With Google Chrome installed, run `npm --prefix web test` after the build.
 Playwright starts the server if necessary and checks five viewport widths.
 The interface bundles Inter and Manrope via Fontsource (SIL Open Font License)
 and Lucide icons (ISC). The train illustration is local SVG artwork.
+
+## Live check at New Delhi
+
+Open [Live check](http://127.0.0.1:8765/#live). Enter two five-digit train
+numbers and the date each train leaves its origin in India. Choose a pair
+scheduled to connect at NDLS on the same local day. The prefilled pair is
+an example, with no guarantee of service on any specific date.
+
+**Check live status** makes two direct browser requests to
+[Loko](https://loko.devh.in/docs), a third-party Indian Railways data service.
+It sends train numbers, origin dates and the provider selection. Like any
+external website, Loko sees the client IP. No booking details, API keys or
+payment credentials are used. Loko documents free interactive client access
+and a four-request-per-second limit. Do not automate lookups, scrape, or
+run server-side polling. Availability and response formats can change.
+
+The client checks the run date, direction and unique stopping point. It sends
+two stop summaries to the loopback-only `POST /live/assessment` handler.
+The server uses provider observation times and the shared transfer engine.
+A local check every 30 seconds ages those same observations without querying
+Loko. Refresh manually for new data. A failed refresh marks the old report
+as previous and hides its verdict. The dashboard never substitutes simulated
+estimates for missing live data.
+
+- The margin uses two provider estimates and a fixed 16-minute allowance.
+  Missing estimates, reports aged 30 minutes or more and departures in
+  the past have no current margin. Confirm times with station staff.
+- The calibrated probability uses the **original scheduled times** of the
+  selected trains. It estimates historical shortfalls on completed runs.
+  It is independent of current delays. Unsupported pairs have no probability.
+- Live alternatives, passenger boarding predictions, real alerts and background
+  provider monitoring are outside this local check. Later trains remain fictional.
+
+The browser suite intercepts Loko requests with test responses. Python tests
+use an injected clock. No API calls are needed for automated regression tests.
 
 ## Local development
 
