@@ -51,9 +51,7 @@ function savedPlan(): Plan | null {
           v.length === 2 &&
           v.every((x) => typeof x === "string"),
       ) &&
-      Array.isArray(plan.allowances) &&
-      plan.allowances.length === 3 &&
-      plan.allowances.every(Number.isInteger) &&
+      validTimes(plan.allowances) &&
       typeof plan.station === "string" &&
       typeof plan.destination === "string"
     )
@@ -61,11 +59,26 @@ function savedPlan(): Plan | null {
   } catch {}
   return null;
 }
+const timeKey = "railguard.transfer.v1";
+function validTimes(times: unknown): times is number[] {
+  return (
+    Array.isArray(times) &&
+    times.length === 3 &&
+    times.every((v) => Number.isInteger(v) && v >= 0 && v <= 1440)
+  );
+}
+function storedTimes() {
+  try {
+    const values = JSON.parse(localStorage.getItem(timeKey) || "null");
+    if (validTimes(values)) return values;
+  } catch {}
+  return null;
+}
 function blank(): Plan {
   return {
     numbers: ["", ""],
     dates: [today(), today()],
-    allowances: [8, 5, 3],
+    allowances: storedTimes() ?? [8, 5, 3],
     station: "",
     destination: "",
   };
@@ -104,8 +117,14 @@ async function assess(legs: Leg[], allowances: number[]): Promise<Assessment> {
     );
   return res.json();
 }
-type Snapshot = { pairs: Leg[][]; index: number; result: Assessment };
+type Snapshot = {
+  allowances: number[];
+  pairs: Leg[][];
+  index: number;
+  result: Assessment;
+};
 export function Live() {
+  const [preferred, setPreferred] = useState(storedTimes);
   const [saved, save] = useState(savedPlan);
   const [plan, setPlan] = useState<Plan>(() => saved ?? blank());
   const [finder, find] = useState<number | null>(null);
@@ -120,7 +139,23 @@ export function Live() {
   const legs = snapshot?.pairs[snapshot.index];
   const result = snapshot?.result;
   const score = result?.historical.shortfallProbability;
-  const previous = !!error || busy || edited;
+  const inactive = !!error || busy || edited || !validTimes(plan.allowances);
+  const adjusting = !!snapshot && snapshot.allowances !== plan.allowances;
+  const previous = inactive || adjusting;
+  function adjust(allowances: number[]) {
+    setPlan({ ...plan, allowances });
+    setUndo(undefined);
+  }
+  function storeTimes(times: number[] | null) {
+    try {
+      if (times) localStorage.setItem(timeKey, JSON.stringify(times));
+      else localStorage.removeItem(timeKey);
+      setPreferred(times);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
   const required = plan.allowances.reduce((a, b) => a + b, 0);
   const isSaved = JSON.stringify(plan) === JSON.stringify(saved);
   function forget() {
@@ -148,14 +183,16 @@ export function Live() {
   }
   // Recheck observation age locally, never poll the external API.
   useEffect(() => {
-    if (!legs || previous) return;
+    if (!legs || inactive) return;
     let current = true;
     async function age() {
       try {
         const updated = await assess(legs!, plan.allowances);
         if (current)
           setSnapshot((s) =>
-            s && s.pairs[s.index] === legs ? { ...s, result: updated } : s,
+            s && s.pairs[s.index] === legs
+              ? { ...s, result: updated, allowances: plan.allowances }
+              : s,
           );
       } catch {
         if (current)
@@ -164,14 +201,16 @@ export function Live() {
           );
       }
     }
+    const pending = adjusting ? setTimeout(age, 180) : undefined;
     const timer = setInterval(age, 30000);
     document.addEventListener("visibilitychange", age);
     return () => {
       current = false;
+      clearTimeout(pending);
       clearInterval(timer);
       document.removeEventListener("visibilitychange", age);
     };
-  }, [legs, previous, plan.allowances]);
+  }, [legs, inactive, adjusting, plan.allowances]);
   function change(p: Plan) {
     setPlan(p);
     edit(true);
@@ -183,10 +222,15 @@ export function Live() {
     index: number,
     value: string | number,
   ) {
+    if (field === "allowances") {
+      adjust(plan.allowances.map((v, i) => (i === index ? Number(value) : v)));
+      return;
+    }
     change({
       ...plan,
       [field]: plan[field].map((v, i) => (i === index ? value : v)),
-      ...(field === "allowances" ? {} : { station: "", destination: "" }),
+      station: "",
+      destination: "",
     });
   }
   async function show(
@@ -207,7 +251,7 @@ export function Live() {
         "This transfer is no longer confirmed. Check the journey again.",
       );
     setPlan({ ...p, station: selected[0].station });
-    setSnapshot({ pairs, index, result });
+    setSnapshot({ pairs, index, result, allowances: p.allowances });
     edit(false);
     requestAnimationFrame(() =>
       report.current?.scrollIntoView({ block: "start" }),
@@ -312,6 +356,9 @@ export function Live() {
         {finder !== null ? (
           <Finder
             key={finder}
+            initial={
+              finder ? [plan.station, plan.destination] : ["", plan.station]
+            }
             today={today()}
             clock={clock}
             select={(train) => {
@@ -389,15 +436,44 @@ export function Live() {
                   ? required
                   : "—"} min <span>Edit</span>
               </summary>
-              <div className="fields">
+              <fieldset disabled={busy} className="budget">
+                <div className="scenarios">
+                  {[
+                    { name: "Light bag", times: [8, 5, 3] },
+                    { name: "Suitcases", times: [12, 8, 4] },
+                    { name: "Extra time", times: [15, 10, 5] },
+                  ].map(({ name, times }) => (
+                    <button
+                      type="button"
+                      key={name}
+                      aria-pressed={times.every(
+                        (v, i) => v === plan.allowances[i],
+                      )}
+                      onClick={() => adjust(times)}
+                    >
+                      {name}
+                      <strong>{times.reduce((a, b) => a + b, 0)} min</strong>
+                    </button>
+                  ))}
+                </div>
                 {["Walking", "Luggage", "Boarding"].map((label, i) => (
-                  <label key={label}>
-                    {label} (min)
+                  <div className="budgetRow" key={label}>
+                    <label htmlFor={"adjust" + i}>{label}</label>
                     <input
-                      disabled={busy}
+                      id={"adjust" + i}
+                      type="range"
+                      min={0}
+                      max={Math.max(60, plan.allowances[i] || 0)}
+                      value={plan.allowances[i] || 0}
+                      onChange={(e) =>
+                        update("allowances", i, e.target.valueAsNumber)
+                      }
+                    />
+                    <input
+                      aria-label={label + " (min)"}
                       type="number"
-                      min="0"
-                      max="1440"
+                      min={0}
+                      max={1440}
                       required
                       value={
                         Number.isNaN(plan.allowances[i])
@@ -408,10 +484,52 @@ export function Live() {
                         update("allowances", i, e.target.valueAsNumber)
                       }
                     />
-                  </label>
+                  </div>
                 ))}
-              </div>
+                <p role="status">
+                  {Number.isFinite(required)
+                    ? "Allow " +
+                      required +
+                      " minutes between trains. " +
+                      (required < 5 || required > 90
+                        ? "Historical estimates need 5–90 minutes."
+                        : "")
+                    : "Enter all three times in minutes."}
+                </p>
+                <div className="preference">
+                  {preferred && (
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => adjust(preferred)}
+                    >
+                      Use saved · {preferred.reduce((a, b) => a + b, 0)} min
+                    </button>
+                  )}
+                  {JSON.stringify(preferred) !==
+                    JSON.stringify(plan.allowances) && (
+                    <button
+                      className="link"
+                      type="button"
+                      disabled={!validTimes(plan.allowances)}
+                      onClick={() => storeTimes(plan.allowances)}
+                    >
+                      Remember on this device
+                    </button>
+                  )}
+                  {preferred && (
+                    <button
+                      className="link"
+                      type="button"
+                      onClick={() => storeTimes(null)}
+                    >
+                      Forget times
+                    </button>
+                  )}
+                </div>
+              </fieldset>
             </details>
+            {storageError && <small>Browser storage is unavailable.</small>}
             <div className="submitPlan">
               <button disabled={busy} className="primary">
                 {snapshot ? <RefreshCw /> : <Radio />}
@@ -470,7 +588,6 @@ export function Live() {
               </button>
             )}
           </div>
-          {storageError && <small>Browser storage is unavailable.</small>}
           {undo && !previous && (
             <p role="status">
               Switched to {legs[1].train} in your plan. No booking was made.{" "}

@@ -1474,6 +1474,8 @@ form button {
   margin: 16px 0;
 }
 .scenarios button {
+  display: block;
+  transition: none;
   padding: 12px 0;
   border: 1px solid #cbded8;
   border-radius: 12px;
@@ -1490,4 +1492,114 @@ form button {
 .tryExample:hover {
   background: #10594f;
   color: white;
+}
+.routePick {
+  display: grid;
+  grid-template-columns: 1fr 44px 1fr minmax(155px, 0.75fr);
+  gap: 12px;
+  align-items: start;
+}
+.stationField {
+  position: relative;
+  min-width: 0;
+}
+.stationField small {
+  display: block;
+  min-height: 22px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.stationList {
+  position: absolute;
+  top: 76px;
+  left: 0;
+  right: 0;
+  background: white;
+  z-index: 10;
+  box-shadow: 0 10px 35px #12332c24;
+  border: 1px solid #c5d7d1;
+  border-radius: 14px;
+  max-height: 240px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.stationList button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  margin: 0;
+  padding: 12px;
+  min-height: 48px;
+  border-radius: 0;
+  background: white;
+  color: #153b34;
+  font-size: 14px;
+}
+.stationList b {
+  color: #076957;
+  font-size: 12px;
+}
+.stationList button:hover,
+.stationList button[aria-selected="true"] {
+  background: #e3f4ec;
+}
+.stationList p {
+  padding: 12px;
+}
+.routePick .swap {
+  height: 44px;
+  margin: 26px 0 0;
+  border-radius: 50%;
+  background: #e2f3ea;
+  color: #10634e;
+  display: grid;
+  place-items: center;
+}
+.live .budget .scenarios strong {
+  display: block;
+  font-size: 15px;
+}
+.budgetRow {
+  display: grid;
+  grid-template-columns: 72px 1fr 68px;
+  align-items: center;
+  gap: 10px;
+}
+.live .budgetRow input {
+  margin: 3px 0;
+}
+.live .budgetRow input[type="range"] {
+  padding: 0;
+  accent-color: #087665;
+  cursor: pointer;
+}
+@media (max-width: 800px) {
+  .routePick {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .routePick .swap {
+    justify-self: end;
+    transform: rotate(90deg);
+    width: 40px;
+    height: 40px;
+    margin: -14px 0;
+    z-index: 1;
+  }
+  .stationField small {
+    padding-right: 46px;
+  }
+}
+
+.live .preference {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.live .preference button.link {
+  width: auto;
+  margin: 0;
 }

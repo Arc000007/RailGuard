@@ -49,9 +49,15 @@ and Lucide icons (ISC). The train illustration is local SVG artwork.
 
 1. Open [Live check](http://127.0.0.1:8765/#live). Enter the five-digit numbers
    and the dates each train leaves its origin. Or use **Find train** on either
-   leg to search by exact station codes and boarding date. RailGuard derives
+   leg. Search by city, station name or code. Choose the exact stop and
+   boarding date. Use the swap button to reverse direction. The second search
+   suggests the transfer stop from the first. RailGuard derives
    the origin date using the day of the boarding stop. All times are in IST.
-2. Set the walking, luggage and boarding minutes under **Transfer time**.
+2. Under **Transfer time**, try Light bag, Suitcases or Extra time. Adjust
+   each slider or enter exact minutes. **Remember on this device** saves only
+   those three times for new plans. A saved journey keeps its own times.
+   **Forget times** removes the default. Changing just the times recalculates
+   the report from the last observations without requesting new train data.
    Choose **Check live status**. For multiple shared stops, check the selected
    interchange and change it if needed. The planner accepts scheduled gaps
    greater than zero and up to 24 hours, including overnight connections.
@@ -124,23 +130,59 @@ and WATCH (+19). A fresh recovery closes the previous warning.
 - tests/test_connections.py maps T01–T12 to named tests. Standard unittest
   discovery works without pytest. The integration suite below uses a separate environment.
 
-## Local service checks
+## Station directory
 
-The SAM template defines an HTTP API, three Python 3.13 functions, a DynamoDB
-table with a stream, an EventBridge schedule and an SNS topic. Use these
-commands from the repository root. Lambda supplies boto3 at runtime.
+The bundled lookup covers 8,617 codes in the pinned [train archive](analysis/MODEL.md).
+7,560 have names. Suggestions work offline. Confirm the code before submitting,
+especially for cities with multiple terminals. Missing names still allow code
+search. The directory does not establish service availability or model coverage.
+
+Names are adapted from [India Public Railway Stations](https://huggingface.co/datasets/therajasekhar/india-public-railway-stations/tree/f2f7391299d85caf985f9494e2b6b3449a6f51b5)
+by therajasekhar, sourced from GatiShakti and Indian Railways via india-geodata
+under NDSAP. We deduplicate by code, prefer frequent labels, supplement selected
+names and rank by stop counts. No endorsement is implied. Rebuild with DuckDB
+2.0.1 using the linked data/railway_stations.parquet and the historical files.
+
+    python -m analysis.stations /path/to/railway_stations.parquet /tmp/rg-ntes
+
+## Local MongoDB and service checks
+
+The journey API uses MongoDB transactions. The dashboard, offline model and
+browser saves work independently. For local development use a single-node
+replica set. The example has no authentication and is intended only for
+fictional data on a trusted computer. Keep the published port on loopback.
+
+    docker run -d --name railguard-mongo -p 127.0.0.1:27018:27017 -v railguard-data:/data/db mongo:8.0 --replSet rs0 --bind_ip_all
+
+Once MongoDB is ready, initialize the set once. Wait until the second command
+prints true before creating the index or running tests.
+
+    docker exec railguard-mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
+    docker exec railguard-mongo mongosh --quiet --eval 'db.hello().isWritablePrimary'
+    docker exec railguard-mongo mongosh --quiet railguard --eval 'db.journeys.createIndex({journey:1,delivery:1,leaseUntil:1},{sparse:true})'
+
+Use `docker stop railguard-mongo` and `docker start railguard-mongo` on
+subsequent runs. The named volume persists across restarts.
 
     python3.13 -m venv .venv-integration
-    .venv-integration/bin/python -m pip install 'moto[dynamodb,sns]==5.2.7' pytest
+    .venv-integration/bin/python -m pip install -r requirements.txt 'moto[sns]==5.2.7' pytest
     .venv-integration/bin/python -m pytest -q
     SAM_CLI_TELEMETRY=0 sam validate --lint --region ap-south-1
     SAM_CLI_TELEMETRY=0 sam build
+    SAM_CLI_TELEMETRY=0 sam local invoke Journey --event events/local-read.json
 
-Moto intercepts AWS calls in the integration tests. Tests invoke the handlers
-directly with synthetic API Gateway and stream events. This checks transactions,
-receipts, scheduled aging and SNS publish behavior locally. Live IAM enforcement,
-trigger wiring, delivery to a confirmed inbox and browser behavior remain untested.
-No deployment is required.
+Tests use disposable collections in railguard_test on localhost and mock SNS.
+The Docker Desktop probe uses host.docker.internal and expects 403 for an
+unauthorized read. The normal local client defaults to 127.0.0.1 port 27018.
+A private MONGODB_URI can override the default. Never commit credentials.
+
+The SAM template has four Python 3.13 functions. Cloud persistence would
+require an authenticated TLS replica set reachable by Lambda and a
+MongoSecretArn referencing its URI as a plain secret string. No database
+or secret is provisioned by SAM. Before updating any previous stack, retain
+and back up the old DynamoDB table and migrate and verify all state, receipts
+and alert records. Applying the new template directly could delete that table.
+No records are migrated automatically. Leave schedules disabled for development.
 
 ## Journey API
 
@@ -172,15 +214,15 @@ on subsequent requests. Only a token digest is persisted.
   event. Missing access returns 403 and invalid input returns 422.
 - IAM-signed `POST /v1/demo/scenarios` accepts
   `{"journeyId":"demo","scenarioId":"fog","step":0}`. Step 0 initializes the
-  single demo once per empty table. Steps 1–3 advance it in order. Run them
+  single demo once per empty collection. Steps 1–3 advance it in order. Run them
   promptly for the reference margins. Elapsed time ages the observations.
   Only the operator can change this journey.
 
-DynamoDB stores state, event receipts and alert transitions in one conditional
-transaction per change. Only demo alerts enter the notification stream filter.
+MongoDB stores state, event receipts and alert transitions in one conditional
+transaction per change. The optional minute schedule polls for demo alerts.
 A worker claims each delivery for 30 seconds and attempts publication up to
 three times. A crash after publication can duplicate an email. Match by event ID.
-The five-minute schedule defaults to disabled and the topic has no default
+Both notification polling and five-minute monitoring default to disabled and the topic has no default
 subscriber. Keep it that way for local development. Before any live use, review
 cost controls, restrict operator IAM access, confirm a test inbox, and set a
 retention policy for journey data. The prototype keeps full receipt history.

@@ -1,0 +1,4 @@
+{
+  "routeKey": "GET /v1/journeys/{id}",
+  "pathParameters": {"id": "localprobe"}
+}

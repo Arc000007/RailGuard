@@ -1,25 +1,38 @@
 import { useState, FormEvent } from "react";
-import { ArrowRight, Search } from "lucide-react";
+import { Station, resolveStation } from "./station";
+import { ArrowRight, Search, ArrowLeftRight } from "lucide-react";
 import { searchRoute, Candidate } from "./loko";
 
 export function Finder({
+  initial,
   select,
   today,
   clock,
 }: {
+  initial: string[];
   select: (leg: Candidate) => void;
   today: string;
   clock: (time: number) => string;
 }) {
+  const [places, setPlaces] = useState(initial);
+  function edit(values: string[]) {
+    setPlaces(values);
+    setError("");
+    setTrains(undefined);
+  }
   const [trains, setTrains] = useState<Candidate[]>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function find(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    const code = (k: string) => String(form.get(k)).toUpperCase();
+    const code = (k: string) => resolveStation(String(form.get(k)));
     setError("");
     setTrains(undefined);
+    if (!code("from") || !code("to")) {
+      setError("Choose a station from the list or enter its exact code.");
+      return;
+    }
     if (code("from") === code("to")) {
       setError("Choose different station codes.");
       return;
@@ -49,23 +62,26 @@ export function Finder({
         setError("");
       }}
     >
-      <p>
-        Enter station codes for one leg. Choose the date you board at the first
-        station below. RailGuard calculates the train’s origin date.
-      </p>
-      <fieldset disabled={busy} className="fields">
-        {["from", "to"].map((key, i) => (
-          <label key={key}>
-            {i ? "To" : "From"}
-            <input
-              name={key}
-              placeholder={i ? "e.g. PUNE" : "e.g. CSMT"}
-              required
-              pattern="[A-Za-z]{1,5}"
-              maxLength={5}
-            />
-          </label>
-        ))}
+      <p>Choose the stations for this train and the date you board it.</p>
+      <fieldset disabled={busy} className="routePick">
+        <Station
+          label="From"
+          value={places[0]}
+          change={(v) => edit([v, places[1]])}
+        />
+        <button
+          type="button"
+          className="swap"
+          aria-label="Swap stations"
+          onClick={() => edit([places[1], places[0]])}
+        >
+          <ArrowLeftRight size={18} />
+        </button>
+        <Station
+          label="To"
+          value={places[1]}
+          change={(v) => edit([places[0], v])}
+        />
         <label>
           Boarding date
           <input type="date" name="date" defaultValue={today} required />

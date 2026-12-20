@@ -1,53 +1,45 @@
-"""Consume one pending stream record per invocation. Delivery is at least once."""
+"""Poll the demo outbox with a renewable-on-expiry delivery claim."""
 
 import json
 import os
 from time import time
 
+from pymongo import ReturnDocument
+
+from .mongo import client
+
 
 def handler(event, context):
     import boto3
 
-    record = event["Records"][0]["dynamodb"]
-    keys = record["Keys"]
-    if keys["pk"]["S"] != "J#demo" or not keys["sk"]["S"].startswith("ALERT#"):
-        return
-    alert = json.loads(record["NewImage"]["data"]["S"])
-    db = boto3.client("dynamodb")
-    item = {"TableName": os.environ["TABLE"], "Key": keys}
+    db = client()
     now = int(time())
-    owner = {"S": context.aws_request_id}
-    try:
-        claim = db.update_item(
-            **item,
-            ReturnValues="ALL_NEW",
-            UpdateExpression="SET delivery=:busy, leaseUntil=:end, holder=:id ADD attempts :one",
-            ConditionExpression="delivery=:pending OR (delivery=:busy AND leaseUntil <= :now)",
-            ExpressionAttributeValues={
-                ":pending": {"S": "PENDING"},
-                ":busy": {"S": "BUSY"},
-                ":now": {"N": str(now)},
-                ":end": {"N": str(now + 30)},
-                ":id": owner,
-                ":one": {"N": "1"},
-            },
-        )
-    except db.exceptions.ConditionalCheckFailedException:
-        state = db.get_item(**item, ConsistentRead=True)["Item"]["delivery"]["S"]
-        if state in ("SENT", "FAILED"):
-            return
-        raise
+    owner = context.aws_request_id
+    claim = db.find_one_and_update(
+        {
+            "journey": "demo",
+            "$or": [
+                {"delivery": "PENDING"},
+                {"delivery": "BUSY", "leaseUntil": {"$lte": now}},
+            ],
+        },
+        {
+            "$set": {"delivery": "BUSY", "holder": owner, "leaseUntil": now + 30},
+            "$inc": {"attempts": 1},
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+    if not claim:
+        return
 
     def finish(status):
-        db.update_item(
-            **item,
-            UpdateExpression="SET delivery=:s REMOVE holder, leaseUntil",
-            ConditionExpression="holder=:id",
-            ExpressionAttributeValues={":id": owner, ":s": {"S": status}},
+        db.update_one(
+            {"_id": claim["_id"], "holder": owner},
+            {"$set": {"delivery": status}, "$unset": {"holder": "", "leaseUntil": ""}},
         )
 
-    attempts = int(claim["Attributes"]["attempts"]["N"])
-    if attempts <= 3:
+    alert = claim["data"]
+    if claim["attempts"] <= 3:
         try:
             boto3.client("sns").publish(
                 TopicArn=os.environ["TOPIC"],
@@ -55,7 +47,7 @@ def handler(event, context):
                 Message="Simulation | " + json.dumps(alert),
             )
         except Exception:
-            if attempts < 3:
+            if claim["attempts"] < 3:
                 finish("PENDING")
                 raise
         else:

@@ -1,16 +1,19 @@
-"""Run separately with Moto installed. No account or network required."""
+"""Use isolated local MongoDB collections and mock SNS."""
 
 import json
 import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
+from uuid import uuid4
 
 import boto3
 from moto import mock_aws
+from pymongo import MongoClient
 
-from backend import api, notify
+from backend import api, mongo, notify
 
 CTX = SimpleNamespace(aws_request_id="local")
 DEMO = "POST /v1/demo/scenarios"
@@ -22,19 +25,20 @@ POST = "POST /v1/journeys/{id}/updates"
 @mock_aws
 class Stack(unittest.TestCase):
     def setUp(self):
-        env = patch.dict(os.environ, TABLE="Journeys", AWS_DEFAULT_REGION="ap-south-1")
+        env = patch.dict(os.environ, AWS_DEFAULT_REGION="ap-south-1")
         env.start()
         self.addCleanup(env.stop)
-        self.db = api.client()
-        self.db.create_table(
-            TableName="Journeys",
-            BillingMode="PAY_PER_REQUEST",
-            KeySchema=[
-                {"AttributeName": "pk", "KeyType": "HASH"},
-                {"AttributeName": "sk", "KeyType": "RANGE"},
-            ],
-            AttributeDefinitions=[{"AttributeName": k, "AttributeType": "S"} for k in ("pk", "sk")],
+        conn = MongoClient(
+            "mongodb://127.0.0.1:27018/?directConnection=true", timeoutMS=5000
         )
+        self.addCleanup(conn.close)
+        self.db = conn.railguard_test["test_" + uuid4().hex]
+        self.db.create_index([("journey", 1), ("delivery", 1)])
+        self.addCleanup(self.db.drop)
+        for module in (api, notify):
+            stub = patch.object(module, "client", return_value=self.db)
+            stub.start()
+            self.addCleanup(stub.stop)
         self.sns = boto3.client("sns")
         os.environ["TOPIC"] = self.sns.create_topic(Name="alerts")["TopicArn"]
         clock = patch.object(api, "datetime", wraps=datetime)
@@ -64,7 +68,10 @@ class Stack(unittest.TestCase):
 
     def step(self, step, code=200, operator=True):
         return self.call(
-            DEMO, {"journeyId": "demo", "scenarioId": "fog", "step": step}, code, operator
+            DEMO,
+            {"journeyId": "demo", "scenarioId": "fog", "step": step},
+            code,
+            operator,
         )
 
     def test_manual(self):
@@ -115,14 +122,14 @@ class Stack(unittest.TestCase):
     def test_delivery(self):
         self.step(0, 201)
         self.step(1)
-        keys = api.key("demo", "ALERT#2#TIGHT")
+        keys = mongo.key("demo", "ALERT#2#TIGHT")
 
         def item():
-            return self.db.get_item(TableName="Journeys", Key=keys)["Item"]
+            return self.db.find_one({"_id": keys})
 
-        event = {"Records": [{"dynamodb": {"Keys": keys, "NewImage": item()}}]}
+        event = {}
         with (
-            patch("boto3.client", side_effect={"sns": self.sns, "dynamodb": self.db}.get),
+            patch("boto3.client", return_value=self.sns),
             patch.object(self.sns, "publish", wraps=self.sns.publish) as publish,
         ):
             publish.side_effect = RuntimeError
@@ -133,7 +140,7 @@ class Stack(unittest.TestCase):
             notify.handler(event, CTX)
             self.assertEqual(publish.call_count, 2)
             self.assertIn("demo-2-TIGHT", publish.call_args.kwargs["Message"])
-            self.assertEqual(item()["delivery"]["S"], "SENT")
+            self.assertEqual(item()["delivery"], "SENT")
 
     def test_stale_transaction_rolls_back(self):
         self.step(0, 201)
@@ -141,7 +148,7 @@ class Stack(unittest.TestCase):
         self.step(1)
         stale["view"]["version"] = 2
         stale["view"]["alerts"] = ["LIKELY_TO_MISS"]
-        with self.assertRaises(self.db.exceptions.TransactionCanceledException):
+        with self.assertRaises(mongo.Conflict):
             api.save(self.db, stale, 1, {"eventId": "loser"})
         self.assertIsNone(api.read(self.db, "demo", "EVENT#loser"))
         self.assertIsNone(api.read(self.db, "demo", "ALERT#2#LIKELY_TO_MISS"))
@@ -150,24 +157,43 @@ class Stack(unittest.TestCase):
     def test_expired_claim_and_exhaustion(self):
         self.step(0, 201)
         self.step(1)
-        keys = api.key("demo", "ALERT#2#TIGHT")
-        args = {"TableName": "Journeys", "Key": keys}
-        item = self.db.get_item(**args)["Item"]
-        event = {"Records": [{"dynamodb": {"Keys": keys, "NewImage": item}}]}
-        self.db.update_item(
-            **args,
-            UpdateExpression="SET delivery=:busy, leaseUntil=:end, attempts=:count",
-            ExpressionAttributeValues={
-                ":busy": {"S": "BUSY"},
-                ":end": {"N": "1"},
-                ":count": {"N": "2"},
-            },
+        keys = mongo.key("demo", "ALERT#2#TIGHT")
+        event = {}
+        self.db.update_one(
+            {"_id": keys},
+            {"$set": {"delivery": "BUSY", "leaseUntil": 1, "attempts": 2}},
         )
         with (
-            patch("boto3.client", side_effect={"sns": self.sns, "dynamodb": self.db}.get),
+            patch("boto3.client", return_value=self.sns),
             patch.object(self.sns, "publish", side_effect=RuntimeError) as publish,
         ):
             notify.handler(event, CTX)
             notify.handler(event, CTX)
             publish.assert_called_once()
-        self.assertEqual(self.db.get_item(**args)["Item"]["delivery"]["S"], "FAILED")
+        self.assertEqual(self.db.find_one({"_id": keys})["delivery"], "FAILED")
+
+    def test_concurrent_identical_updates(self):
+        self.step(0, 201)
+        with ThreadPoolExecutor(2) as pool:
+            replies = list(pool.map(self.step, [1, 1]))
+        self.assertEqual(replies[0], replies[1])
+        self.assertEqual(self.db.count_documents({"delivery": "PENDING"}), 1)
+        self.assertEqual(api.read(self.db, "demo")["view"]["version"], 2)
+
+    def test_duplicate_receipt_rolls_back_replacement(self):
+        self.step(0, 201)
+        self.step(1)
+        current = api.read(self.db, "demo")
+        current["view"]["version"] = 3
+        with self.assertRaises(mongo.Conflict):
+            api.save(self.db, current, 2, {"eventId": "fog-1"})
+        self.assertEqual(api.read(self.db, "demo")["view"]["version"], 2)
+        self.assertEqual(self.step(1)["version"], 2)
+
+    def test_unavailable_database(self):
+        from pymongo.errors import ServerSelectionTimeoutError
+
+        with patch.object(
+            api, "client", side_effect=ServerSelectionTimeoutError("unavailable")
+        ):
+            self.call(GET, code=503)

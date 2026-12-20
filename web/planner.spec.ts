@@ -63,6 +63,10 @@ test("plan a route, personalize a transfer and restore locally", async ({
     [1, "PUNE", "SUR"],
   ] as const) {
     await page.getByText("Find train", { exact: true }).nth(i).click();
+    if (i === 1)
+      await expect(page.getByLabel("From", { exact: true })).toHaveValue(
+        "PUNE",
+      );
     await page.getByLabel("From", { exact: true }).fill(from);
     await page.getByLabel("To", { exact: true }).fill(to);
     await page.getByLabel("Boarding date").fill(day);
@@ -75,6 +79,8 @@ test("plan a route, personalize a transfer and restore locally", async ({
   await expect(page.getByText("Change at PUNE")).toBeVisible();
   await expect(page.getByText(/22 min to spare/)).toBeVisible();
   await expect(page.getByText(/No validated estimate/)).toBeVisible();
+  await page.getByRole("button", { name: /Suitcases/ }).click();
+  await expect(page.getByText(/21 min to spare/)).toBeVisible();
   await page.getByLabel("Choose a shared stop").selectOption("0");
   await expect(page.getByText("Change at LNL")).toBeVisible();
   await page.getByText("Save journey").click();
@@ -85,4 +91,53 @@ test("plan a route, personalize a transfer and restore locally", async ({
   await page.getByText("Remove", { exact: true }).click();
   await page.reload();
   await expect(page.getByLabel("Outgoing train number")).toHaveValue("");
+});
+test("search offline by name, swap stations and personalize time", async ({
+  page,
+}, info) => {
+  const external: string[] = [];
+  page.on("request", (r) => {
+    if (!r.url().startsWith("http://127.0.0.1:8765/")) external.push(r.url());
+  });
+  await page.goto("/");
+  await page.getByText("Find train", { exact: true }).first().click();
+  const from = page.getByRole("combobox", { name: "From" });
+  const to = page.getByRole("combobox", { name: "To" });
+  await from.fill("mumbai");
+  await page.screenshot({
+    path: info.outputPath("suggestions.png"),
+    fullPage: true,
+  });
+  await page.getByRole("option", { name: /CSMT/ }).click();
+  await to.fill("Pune");
+  await to.press("ArrowDown");
+  await to.press("Enter");
+  await expect(to).toHaveValue("PUNE");
+  await page.getByRole("button", { name: "Swap stations" }).click();
+  await expect(from).toHaveValue("PUNE");
+  await expect(to).toHaveValue("CSMT");
+  await to.fill("PUNE");
+  await to.press("Escape");
+  await page.getByText("Search route").click();
+  await expect(page.getByRole("alert")).toContainText("different");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByText(/Transfer time ·/).click();
+  await page.getByRole("button", { name: /Suitcases/ }).click();
+  await expect(page.getByLabel("Walking (min)")).toHaveValue("12");
+  await page.getByRole("slider", { name: "Walking" }).fill("18");
+  await expect(page.getByText(/Allow 30 minutes/)).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("budget.png"),
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.getByText("Remember on this device").click();
+  await page.reload();
+  await page.getByText(/Transfer time · 30 min/).click();
+  await page.getByText("Forget times").click();
+  await page.reload();
+  await expect(page.getByText(/Transfer time · 16 min/)).toBeVisible();
+  expect(external).toEqual([]);
 });
