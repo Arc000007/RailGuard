@@ -1,70 +1,163 @@
+![RailGuard — Will I make my next train? New Delhi simulation, from six minutes short to nineteen minutes spare](docs/transfer.svg)
+
 # RailGuard
 
-**Will I have enough time to change trains?** RailGuard helps passengers in India compare the time between two trains with the time they need for walking, luggage and boarding. It flags winter visibility concerns and helps them check later departures.
+**Plan a train change in India around the time you actually need.** RailGuard combines train reports, historical delays and a personal transfer allowance to show how close a connection is and which later trains are worth checking.
 
-A train arrives in New Delhi an hour late. A 70-minute connection shrinks to 10 minutes. If you need 16 minutes to change platforms, **you’re six minutes short**. If the outgoing train also runs 25 minutes late, you have **19 minutes to spare**. Try both outcomes in the winter simulator.
+[Run locally](#quick-start) · [Try a journey](#try-a-journey) · [Architecture](#architecture) · [AWS SAM](#run-the-lambda-locally) · [Model results](#model-results) · [Field guide](docs/guide.md)
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [Model card](analysis/MODEL.md) · [Setup and API guide](docs/guide.md)
+> **Try it offline.** The dashboard includes a guided Pune transfer, a New Delhi winter simulator and a journey replay. All three work after setup without credentials, a database or a cloud deployment.
+
+## Try a journey
+
+In **Winter lab**, select **Fog & delay**. Your incoming train is an hour late. A 70-minute connection shrinks to 10 minutes. Walking, luggage and boarding take 16 minutes, leaving you **6 minutes short**.
+
+Now select **Recovery**. The outgoing train is also delayed by 25 minutes. The gap grows to 35 minutes, leaving **19 minutes to spare**. RailGuard still labels this connection `WATCH` because the margin is under 30 minutes.
+
+| Explore after starting the dashboard | What to try | What to look for |
+| --- | --- | --- |
+| [Guided Pune transfer](http://127.0.0.1:8765/#learn) | Switch from **Light bag** to **Suitcases**. | The same 20-minute connection changes from +4 to −4 minutes. |
+| [Winter lab](http://127.0.0.1:8765/#winter) | Move only the visibility slider. | The weather warning can change while the transfer margin and historical odds stay fixed. |
+| [Journey replay](http://127.0.0.1:8765/#journey) | Play the fictional reports in order. | Follow a warning through a likely miss and a confirmed recovery. |
+| [Live check](http://127.0.0.1:8765/#live) | Search by station name or code, select both trains and dates, then choose a downstream stop. | Compare later departures and check each candidate against current reports. Internet required. |
 
 ## Quick start
 
-Use Python 3.11 or newer, Node.js 22 and npm. From the repository root on macOS or Linux, run the following commands.
+Use **Python 3.11+**, **Node.js 22** and **npm** on macOS or Linux. The first build downloads the frontend dependencies.
 
 ```sh
+git clone https://github.com/Arc000007/RailGuard.git
+cd RailGuard
 python3 -m venv .venv
 npm --prefix web ci
 npm --prefix web run build
 .venv/bin/python -m backend.dashboard
 ```
 
-Open [RailGuard](http://127.0.0.1:8765/). The basic dashboard needs no AWS account, database or API key. After setup, the simulations and historical model work offline. Stop the server with Ctrl+C.
+Open **[http://127.0.0.1:8765](http://127.0.0.1:8765/)**. Keep that terminal running. Press Ctrl+C to stop the server.
 
-| Try | What to do |
-| --- | --- |
-| [Winter lab](http://127.0.0.1:8765/#winter) | Select **On time**, **Fog & delay**, then **Recovery**. Move only the visibility slider and watch which parts of the assessment change. |
-| [Guided Pune transfer](http://127.0.0.1:8765/#learn) | Switch from **Light bag** to **Suitcases**. A 20-minute gap gives you four minutes to spare or leaves you four minutes short. |
-| [Journey replay](http://127.0.0.1:8765/#journey) | Play a fictional journey through a warning, a likely missed transfer and recovery. |
-| [Live check](http://127.0.0.1:8765/#live) | Find each train by station and boarding date, set your transfer time and request a live check. Choose a downstream stop to compare later departures. |
+<details>
+<summary><strong>Already cloned the project or having trouble starting it?</strong></summary>
 
-## Reading a transfer report
+- From an existing checkout, skip the clone and change into the repository root. Reuse your virtual environment if it already exists.
+- **Connection refused** — check that the terminal shows the dashboard listening on port 8765. Restart the last command if the server exited.
+- **Missing assets or outdated interface** — rebuild with `npm --prefix web run build` and reload the page.
+- **No historical estimate** — try the guided Pune example. A schedule needs an exact match and enough observations for an estimate.
+- **No current margin** — request fresh reports for both trains. Missing or stale data suppresses the result.
 
-| Signal | What it answers | How to use it |
-| --- | --- | --- |
-| Live margin | How much time would I have left? | Subtract your transfer time from the estimated gap. Reports aged 15–29 minutes are provisional. Missing or 30-minute-old observations give no margin. |
-| Historical shortfall | How often might this pair leave too little time? | Compare supported schedules for a personal allowance of 5–90 minutes. Actual passenger boarding outcomes are unknown. |
-| Visibility forecast | Where might visibility be poor? | Check the forecast time and station. Low visibility prompts a warning. It never changes the train estimates or calibrated probability. |
+</details>
 
-Later departures start as **unverified timetable matches**. Check each train to compare its live margin. RailGuard highlights the earliest qualifying departure and, when available, the one with the most transfer time. Confirm service, ticket validity, seats and platforms with the railway before changing plans. RailGuard does not book tickets.
+## How to read a decision
+
+**Margin = estimated departure − estimated arrival − personal transfer time.** The allowance includes walking, personal needs and boarding. The [risk engine](backend/risk.py) compares offset-aware timestamps in UTC, including journeys across midnight.
+
+| Margin | Status | Meaning |
+| ---: | --- | --- |
+| Below 0 min | `LIKELY_TO_MISS` | The estimated gap is shorter than the allowance. Check backups. |
+| 0–14 min | `TIGHT` | The allowance fits with little room for further delay. |
+| 15–29 min | `WATCH` | There is time to spare. Recheck both trains. |
+| 30+ min | `COMFORTABLE` | At least half an hour remains after the allowance. |
+| Unavailable | `UNKNOWN` | A report is missing or at least 30 minutes old. |
+
+The older report determines freshness. Reports aged 15–29 minutes are provisional. A provisional or unknown update cannot clear an open warning. The [monitor](backend/monitor.py) waits for fresh evidence before issuing a recovery alert.
+
+**Check before switching trains.** Later departures start as unverified timetable matches. RailGuard highlights the earliest qualifying option and, when available, the one with the most transfer time. Confirm the route, running status, platform, seat availability and ticket validity with the railway. RailGuard does not book tickets.
 
 ## Architecture
 
-![RailGuard local architecture showing the browser, train and weather providers, Python calculations, AWS SAM local Lambda and optional MongoDB journey watch](docs/architecture.svg)
+![React dashboard and Python server with direct and SAM inference paths, optional MongoDB watch, Loko and Open-Meteo](docs/architecture.svg)
 
-The dashboard serves three workflows from the same codebase.
+| Component | Responsibility | Implementation |
+| --- | --- | --- |
+| React 19 + TypeScript | Station search, transfer controls, risk explanations and replay | [Web client](web/) |
+| Python dashboard | Serve the built client and route requests on loopback | [Server](backend/dashboard.py) |
+| Shared inference handler | Evaluate supplied observations, historical shortfall, weather and scenarios | [Handler](backend/inference.py) · [SAM template](template.yaml) |
+| External data | Request train information from Loko and forecasts from Open-Meteo on demand | [Train checks](backend/live.py) · [Weather](backend/winter.py) |
+| Optional MongoDB watch | Check report age every minute and retain status changes | [Watch worker](backend/watch.py) · [Persistence](backend/mongo.py) |
 
-- **Local calculations.** The [Python server](backend/dashboard.py) serves the React dashboard and calls the [inference handler](backend/inference.py) directly. Only explicit user actions request train data from Loko or forecasts from Open-Meteo.
-- **AWS SAM.** With the [extended setup](docs/guide.md#local-journey-watch-and-sam-demo), Winter lab sends its simulation to a Lambda function running locally in Docker. Check the runtime label beneath the sliders. If SAM is offline, the default winter configuration falls back to local Python.
-- **Journey watch.** The optional [watch worker](backend/watch.py) checks saved report ages every minute while the local server runs. MongoDB stores changes until departure or 24 hours, whichever comes first. Refresh train data manually. Alerts stay in the app.
+The default server calls the Python handler directly. The SAM path runs the same handler in a local Lambda container. Both paths use the bundled historical model.
 
-The [SAM template](template.yaml) also defines a separate journey API, scheduled checks and an SNS notification worker. Schedules are disabled by default. SNS delivery is mocked in tests. The dashboard watch does not send email. No cloud deployment is required for local use.
+**Journey monitoring** checks the age of saved reports while the local server is running. Run a new live check and update the watch to refresh train times. In-app history retains up to 24 changes. Access expires at departure or after 24 hours, whichever comes first. MongoDB removes expired records asynchronously.
 
-## How the probability was evaluated
+For persistence, follow the [MongoDB replica set setup](docs/guide.md#local-mongodb-and-service-checks) and [watch instructions](docs/guide.md#local-journey-watch-and-sam-demo). The separate [journey API](docs/guide.md#journey-api) uses transactions for versioned updates and retry receipts.
 
-The [model](backend/shortfall.py) compares actual arrival and departure times for pairs of completed services. A gap equal to the required transfer time counts as sufficient. Each supported timetable pair has at least 15 paired observations.
+## Run the Lambda locally
 
-| Measure | Result |
+With Docker running, install AWS SAM CLI and Make. From the repository root, build the inference function and invoke it with the [Pune event](events/pune.json).
+
+```sh
+export SAM_CLI_TELEMETRY=0
+sam build Inference
+sam local invoke Inference --event events/pune.json --region ap-south-1
+sam local start-api --region ap-south-1 --port 3000
+```
+
+The Pune example returns a shortfall probability of **0.506233** for a 24-minute allowance. Keep the API running. In a second terminal, stop any previous dashboard on port 8765 and start the dashboard in strict SAM mode.
+
+```sh
+RAILGUARD_SAM=1 .venv/bin/python -m backend.dashboard
+```
+
+Open Winter lab and select **Recovery**. Look for **AWS SAM · Local Lambda** in the dashboard and a successful `POST /winter/simulate` in the SAM terminal. You can also reproduce the calculation directly.
+
+```sh
+curl -fsS http://127.0.0.1:3000/winter/simulate \
+  -H 'Content-Type: application/json' \
+  -d '{"incoming":60,"outgoing":25,"minutes":16,"visibility":400}'
+```
+
+The request uses minutes for both delays and the transfer allowance, and metres for visibility. Expect `current.margin` of **19** and `current.status` of **WATCH**.
+
+<details>
+<summary><strong>API routes, fallback behaviour and hosting boundaries</strong></summary>
+
+| POST route | Purpose |
+| --- | --- |
+| `/preview` | Generate the journey replay |
+| `/v1/historical-shortfall` | Estimate shortfall for a timetable pair |
+| `/live/assessment` | Assess supplied train reports |
+| `/live/alternatives` | Evaluate candidate departures |
+| `/winter/simulate` | Recalculate the New Delhi example |
+| `/winter/forecast` | Request station visibility forecasts |
+
+- `RAILGUARD_SAM=1` sends all inference routes through SAM. An unreachable SAM server returns HTTP 503.
+- `RAILGUARD_SAM=winter` sends only the simulation through SAM and falls back to Python on connection failure.
+- The [template](template.yaml) also defines a separate journey API, scheduled checks and an SNS worker. Schedules default to disabled. Tests mock SNS delivery. The local watch sends no email.
+- This setup runs locally. Static hosting alone cannot serve the API. Review [hosting prerequisites](docs/guide.md#local-aws-checks-and-hosting-preparation) before exposing any endpoint.
+
+</details>
+
+## Model results
+
+**What does 51% mean in Pune?** For this train pair, the [model](backend/shortfall.py) estimates a roughly 51% chance that the actual gap will be shorter than 24 minutes. The data records train movements. It cannot tell whether a passenger boarded.
+
+The model pairs completed services at the same station, preserving delays shared by both trains. It requires matching train numbers and scheduled IST times, a scheduled gap of 10–120 minutes and at least 15 paired observations. Weighted isotonic regression calibrates the observed rates. Unsupported schedules and allowances outside 5–90 minutes receive no estimate.
+
+| Coverage | Count |
 | --- | ---: |
 | Searchable station codes | 8,617 |
-| Approximate station locations for weather | 5,724 |
-| Stations with supported historical estimates | 4,903 |
+| Approximate station locations for forecasts | 5,724 |
+| Stations with historical estimates | 4,903 |
 | Supported timetable combinations | 385,646 |
-| Eligible test pair-days with model coverage | 4,273,986 of 5,806,614 (73.6%) |
+| Eligible test pair-days with estimates | 4,273,986 of 5,806,614 (73.6%) |
 
-On the December 1–14, 2026 holdout, the 16-minute model scored **0.0466** on the Brier score, compared with **0.0701** for a model using the scheduled gap alone. Lower scores indicate smaller probability errors. Raw paired rates slightly outperformed calibration at 60 and 90 minutes. The short evaluation period and shared trains limit conclusions about individual routes and seasons.
+### Held-out evaluation
 
-See the [model card](analysis/MODEL.md) and [validation results](analysis/national-validation.json) for data sources, time splits, reliability and reproduction steps.
+The model used separate fitting, calibration and evaluation periods. For a 16-minute transfer on **1–14 December 2026**, lower Brier scores indicate smaller probability errors.
+
+| Method | Brier score |
+| --- | ---: |
+| Scheduled gap alone | 0.0700534 |
+| Raw paired observations | 0.0467778 |
+| **Calibrated paired observations** | **0.0466320** |
+
+The calibrated model reduced Brier score by **33.4% relative to the schedule-only baseline**. Most of the improvement came from pairing actual train movements. Raw rates scored slightly better at 60 and 90 minutes. The two-week test window and shared trains limit seasonal and route-specific conclusions.
+
+[Model card and reproduction steps](analysis/MODEL.md) · [Validation results](analysis/national-validation.json) · [Boarding outcome evaluation](docs/guide.md#passenger-boarding-outcome-evaluation)
 
 ## Verification
+
+After the frontend build, run these checks from the repository root. The Python suite and replay run offline. Playwright requires Chrome and uses simulated provider responses at five viewport widths from 320 to 1,366 pixels.
 
 ```sh
 source .venv/bin/activate
@@ -73,9 +166,9 @@ python -m backend.demo
 npm --prefix web test
 ```
 
-The Python checks run offline. The replay should produce **WATCH +29 → TIGHT +14 → LIKELY_TO_MISS −6 → WATCH +19** and one recovery alert. Browser tests require Chrome and the built dashboard. They use simulated external responses across five viewport widths.
+The CLI replay uses a separate sequence of fictional reports. Expect **WATCH +29 → TIGHT +14 → LIKELY_TO_MISS −6 → WATCH +19** and exactly one `RECOVERED` alert.
 
-For persistence and Lambda checks, follow the [MongoDB and SAM instructions](docs/guide.md#local-mongodb-and-service-checks). Keep the development server and database on loopback.
+For integration tests, see [MongoDB and service checks](docs/guide.md#local-mongodb-and-service-checks). Keep local servers on loopback and use fictional data.
 
 ## Privacy and sources
 

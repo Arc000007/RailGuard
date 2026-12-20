@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="322" viewBox="0 0 1080 322" role="img" aria-labelledby="title desc">
+  <title id="title">RailGuard | Will I make my next train?</title>
+  <desc id="desc">New Delhi simulation. A passenger needs sixteen minutes. A ten-minute connection leaves them six minutes short. When the departure moves back by twenty-five minutes, they have nineteen minutes to spare.</desc>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".5">
+      <stop stop-color="#061e1f"/><stop offset="1" stop-color="#11453f"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="322" rx="22" fill="url(#night)"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#faf6e9">
+    <g transform="translate(44 32)" stroke="#89edc8" stroke-width="4" fill="none">
+      <rect width="32" height="34" rx="8"/><path d="M1 20H31M9 34L3 41M23 34L29 41M7 27h4M21 27h4"/>
+    </g>
+    <text x="90" y="64" font-size="36" font-weight="bold">RailGuard</text>
+    <text x="1036" y="58" text-anchor="end" font-size="16" letter-spacing="2" fill="#f7bb61">NEW DELHI  /  SIMULATION</text>
+    <text x="42" y="134" font-size="47" font-weight="bold">Will I make my next train?</text>
+    <path d="M44 163H1036" stroke="#44847a"/>
+    <g font-size="18" fill="#c2ded6">
+      <text x="44" y="209">Time needed</text>
+      <text x="350" y="209">10 min between trains</text>
+      <text x="714" y="209">Departure delayed by 25 min</text>
+    </g>
+    <g font-size="36" font-weight="bold">
+      <text x="44" y="267">16 min</text>
+      <text x="350" y="267" fill="#ffac91">6 min short</text>
+      <text x="714" y="267" fill="#89edc8">19 min to spare</text>
+    </g>
+    <path d="M265 237h41l-10-10m10 10-10 10M623 237h41l-10-10m10 10-10 10" stroke="#f7bb61" stroke-width="3" fill="none"/>
+  </g>
+</svg>
