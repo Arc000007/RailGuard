@@ -19,6 +19,10 @@ historical lookup work offline. Live check needs
 internet access. No cloud account or API key is required.
 
 - The dashboard opens on **Live check**. No provider request runs on load.
+- [Try a sample journey](http://127.0.0.1:8765/#learn) explores a 20-minute
+  connection in Pune. Switch from a light bag to suitcases to compare your
+  scheduled margin with the historical chance of running short. This works
+  offline and leaves your saved timetable unchanged.
 - **Journey replay** opens a simulated six-minute shortfall. Play the
   four-step replay, pause or select a step. Expand **Why this result?** for
   the calculation and simulated alerts. The reset arrow restores defaults.

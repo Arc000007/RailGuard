@@ -286,6 +286,9 @@ export function Live() {
         </span>
         <h1>Will I make my train?</h1>
         <p>Check your transfer and find a later train if time is tight.</p>
+        <a className="tryExample" href="#learn">
+          Try a sample journey <ArrowRight size={16} />
+        </a>
       </div>
       <section className="card planner">
         <div className="between">

@@ -1443,3 +1443,51 @@ form button {
 .timeBudget p {
   margin-bottom: 0;
 }
+.tryExample,
+.lessonLinks a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #075c50;
+  font-weight: 650;
+  font-size: 14px;
+  min-height: 44px;
+}
+.tryExample {
+  margin-top: 12px;
+  background: white;
+  border: 1px solid #bdd5cb;
+  border-radius: 24px;
+  padding: 0 16px;
+  text-decoration: none;
+}
+.lessonLinks {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.scenarios {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 16px 0;
+}
+.scenarios button {
+  padding: 12px 0;
+  border: 1px solid #cbded8;
+  border-radius: 12px;
+  color: #145549;
+  background: white;
+  font-size: clamp(11px, 3vw, 14px);
+}
+.scenarios strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 1.15em;
+}
+.scenarios button[aria-pressed="true"],
+.tryExample:hover {
+  background: #10594f;
+  color: white;
+}

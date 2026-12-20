@@ -205,9 +205,15 @@ const samples = [
     requiredMin: 16,
   },
 }));
-function Historical() {
+const lesson = samples.find((s) => s.pair.station === "PUNE")!.pair;
+const scheduledMinutes =
+  (Date.parse("2000-01-01T" + lesson.departureIST + ":00Z") -
+    Date.parse("2000-01-01T" + lesson.arrivalIST + ":00Z")) /
+  60000;
+function Historical({ guided = false }: { guided?: boolean }) {
   const [minutes, setMinutes] = useState(16);
   const [pair, setPair] = useState(() => {
+    if (guided) return lesson;
     try {
       return (
         (JSON.parse(sessionStorage.getItem("historical-pair") || "null") as
@@ -220,9 +226,10 @@ function Historical() {
   });
   useEffect(() => {
     try {
-      sessionStorage.setItem("historical-pair", JSON.stringify(pair));
+      if (!guided)
+        sessionStorage.setItem("historical-pair", JSON.stringify(pair));
     } catch {}
-  }, [pair]);
+  }, [pair, guided]);
   const [result, setResult] = useState<Score>();
   const [edit, setEdit] = useState(false);
   const [error, setError] = useState(false);
@@ -259,47 +266,89 @@ function Historical() {
   const pct = score == null ? null : Math.round(100 * score);
   return (
     <section className="card" id="history">
-      <div className="between">
+      {guided ? (
         <h2>
-          <ChartNoAxesCombined />
-          Historical risk
+          <TrainFront /> Pune Junction · IST
         </h2>
-        <button className="link" onClick={() => setEdit(true)}>
-          Change pair
-        </button>
-      </div>
-      <label className="sample">
-        Explore a timetable
-        <select
-          value={
-            samples.find((s) =>
-              Object.entries(s.pair).every(
-                ([k, v]) => pair[k as keyof typeof pair] === v,
-              ),
-            )?.pair.station || ""
-          }
-          onChange={(e) =>
-            setPair(
-              samples.find((s) => s.pair.station === e.target.value)!.pair,
-            )
-          }
-        >
-          <option disabled value="">
-            Custom · {pair.station}
-          </option>
-          {samples.map((s) => (
-            <option key={s.pair.station} value={s.pair.station}>
-              {s.city} · {s.pair.station}
-            </option>
-          ))}
-        </select>
-      </label>
+      ) : (
+        <>
+          <div className="between">
+            <h2>
+              <ChartNoAxesCombined />
+              Historical risk
+            </h2>
+            <button className="link" onClick={() => setEdit(true)}>
+              Change pair
+            </button>
+          </div>
+          <label className="sample">
+            Explore a timetable
+            <select
+              value={
+                samples.find((s) =>
+                  Object.entries(s.pair).every(
+                    ([k, v]) => pair[k as keyof typeof pair] === v,
+                  ),
+                )?.pair.station || ""
+              }
+              onChange={(e) =>
+                setPair(
+                  samples.find((s) => s.pair.station === e.target.value)!.pair,
+                )
+              }
+            >
+              <option disabled value="">
+                Custom · {pair.station}
+              </option>
+              {samples.map((s) => (
+                <option key={s.pair.station} value={s.pair.station}>
+                  {s.city} · {s.pair.station}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
       <div className="pair">
         <TrainFront size={17} />
         {pair.incoming} · {pair.arrivalIST}
         <ArrowRight size={16} />
         {pair.outgoing} · {pair.departureIST}
       </div>
+      {guided && (
+        <>
+          <p>
+            You arrive on {pair.incoming} and leave on {pair.outgoing}. Choose
+            how much time you need to change trains.
+          </p>
+          <div className="scenarios">
+            {[
+              [16, "Light bag"],
+              [24, "Suitcases"],
+              [30, "Extra time"],
+            ].map(([m, label]) => (
+              <button
+                key={m}
+                aria-pressed={minutes === m}
+                onClick={() => setMinutes(Number(m))}
+              >
+                {label}
+                <strong>{m} min</strong>
+              </button>
+            ))}
+          </div>
+          <p role="status">
+            If both trains run on time,{" "}
+            {minutes === scheduledMinutes
+              ? "you have exactly enough time."
+              : minutes < scheduledMinutes
+                ? "you have " +
+                  (scheduledMinutes - minutes) +
+                  " minutes to spare."
+                : "you are " + (minutes - scheduledMinutes) + " minutes short."}
+          </p>
+        </>
+      )}
       <div aria-live="polite">
         {error ? (
           <button className="link" onClick={() => retry(attempt + 1)}>
@@ -310,9 +359,11 @@ function Historical() {
         ) : pct === null ? (
           <p>
             No estimate for this exact pair and schedule.{" "}
-            <button className="link" onClick={() => setPair(example)}>
-              Use example
-            </button>
+            {!guided && (
+              <button className="link" onClick={() => setPair(example)}>
+                Use example
+              </button>
+            )}
           </p>
         ) : (
           <div className={pct >= 50 ? "gauge high" : "gauge"}>
@@ -336,7 +387,13 @@ function Historical() {
             </svg>
             <div>
               <strong>Chance of less than {minutes} min</strong>
-              <p>Between arrival and departure on completed, reported runs.</p>
+              <p>
+                {guided
+                  ? "In about " +
+                    pct +
+                    " out of 100 similar connections, the gap could be too short. Delays to either train can change it."
+                  : "Between arrival and departure on completed, reported runs."}
+              </p>
             </div>
           </div>
         )}
@@ -453,7 +510,7 @@ function App() {
       setHash(location.hash || "#live");
       play(false);
       requestAnimationFrame(() => {
-        if (location.hash === "#live" || location.hash === "#history")
+        if (["#live", "#history", "#learn"].includes(location.hash))
           window.scrollTo(0, 0);
         else document.getElementById(location.hash.slice(1))?.scrollIntoView();
       });
@@ -560,7 +617,7 @@ function App() {
           <div className="tools">
             <span className="badge">
               <span />
-              {hash === "#live" || hash === "#history"
+              {["#live", "#history", "#learn"].includes(hash)
                 ? "India · IST"
                 : "Simulation"}
             </span>
@@ -577,6 +634,22 @@ function App() {
       <main className="wrap">
         {hash === "#live" ? (
           <Live />
+        ) : hash === "#learn" ? (
+          <div className="explorer">
+            <span className="kicker">
+              Guided example · Historical timetable
+            </span>
+            <h1>Can you change trains in {scheduledMinutes} minutes?</h1>
+            <p>
+              Start with a light bag, then try suitcases. Watch how the same two
+              trains can give you a different chance of having enough time.
+            </p>
+            <Historical key="lesson" guided />
+            <div className="lessonLinks">
+              <a href="#live">Check my journey →</a>
+              <a href="#history">Explore other cities →</a>
+            </div>
+          </div>
         ) : hash === "#history" ? (
           <div className="explorer">
             <h1>Will I have enough time?</h1>

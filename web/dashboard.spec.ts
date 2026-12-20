@@ -92,3 +92,23 @@ test("personal transfer time in Pune", async ({ page }) => {
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
+test("guided example teaches the transfer without changing the saved pair", async ({
+  page,
+}) => {
+  await page.goto("/#history");
+  await page.getByRole("combobox").selectOption("MAS");
+  await page.getByRole("link", { name: "Live check" }).click();
+  await page.getByText("Try a sample journey").click();
+  await expect(page.getByText("22%")).toBeVisible();
+  await expect(page.getByText(/4 minutes to spare/)).toBeVisible();
+  await page.getByRole("button", { name: /Suitcases/ }).click();
+  await expect(page.getByText("51%")).toBeVisible();
+  await expect(page.getByText(/4 minutes short/)).toBeVisible();
+  await page.getByRole("slider").fill("20");
+  await expect(page.getByText(/exactly enough/)).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.getByText("Explore other cities", { exact: false }).click();
+  await expect(page.getByRole("combobox")).toHaveValue("MAS");
+});
