@@ -6,6 +6,7 @@ from datetime import timedelta
 from .api import START, calculate, validate
 from .live import assess, recommendations
 from .shortfall import predict
+from .winter import simulate, weather
 
 
 def preview(settings: dict) -> list[dict]:
@@ -55,6 +56,8 @@ def preview(settings: dict) -> list[dict]:
 
 
 ROUTES = {
+    "POST /winter/forecast": weather,
+    "POST /winter/simulate": simulate,
     "POST /preview": preview,
     "POST /v1/historical-shortfall": predict,
     "POST /live/assessment": assess,

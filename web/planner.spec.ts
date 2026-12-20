@@ -78,6 +78,40 @@ test("plan a route, personalize a transfer and restore locally", async ({
   await page.getByText("Check live status").click();
   await expect(page.getByText("Change at PUNE")).toBeVisible();
   await expect(page.getByText(/22 min to spare/)).toBeVisible();
+  await page.route("**/winter/forecast", async (route) => {
+    const body = route.request().postDataJSON();
+    expect(body.route.map((s: { station: string }) => s.station)).toEqual([
+      "LNL",
+      "PUNE",
+      "SUR",
+    ]);
+    await route.fulfill({
+      json: {
+        fetched: Date.now() / 1000,
+        stops: [
+          {
+            station: "PUNE",
+            target: midnight + 675 * 60,
+            forecast: {
+              visibility: 120,
+              weather_code: 45,
+              at: midnight + 660 * 60,
+              band: "Very low visibility",
+            },
+          },
+        ],
+      },
+    });
+  });
+  await page.getByText("Check route forecast").click();
+  await expect(page.getByText(/Very low visibility/)).toBeVisible();
+  await expect(page.getByText(/22 min to spare/)).toBeVisible();
+  if (process.env.RAILGUARD_TEST_WATCH === "1") {
+    await page.getByText("Watch this transfer").click();
+    await expect(page.getByText(/Last checked/)).toBeVisible();
+    await page.getByText("Stop watch").click();
+    await expect(page.getByText(/Last checked/)).toHaveCount(0);
+  }
   await expect(page.getByText(/No validated estimate/)).toBeVisible();
   await page.getByRole("button", { name: /Suitcases/ }).click();
   await expect(page.getByText(/21 min to spare/)).toBeVisible();

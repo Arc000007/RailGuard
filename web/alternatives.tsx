@@ -1,3 +1,4 @@
+import { withoutPath } from "./loko";
 import { useState, useEffect } from "react";
 import { TrainFront, Search } from "lucide-react";
 import { Leg, Candidate, searchRoute, trainStops } from "./loko";
@@ -87,7 +88,10 @@ function SearchPanel({
         const response = await fetch("/live/alternatives", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ legs, destination, candidates, allowances }),
+          body: JSON.stringify(
+            { legs, destination, candidates, allowances },
+            withoutPath,
+          ),
         });
         if (!response.ok) throw Error();
         const data: Listing = await response.json();
@@ -149,12 +153,17 @@ function SearchPanel({
       setBusy("");
     }
   }
-  const recommended = listing?.options.find(
+  const qualified = listing?.options.filter(
     (o) =>
       o.usableMin !== null &&
       !o.provisional &&
       o.scheduled > legs[0].scheduled &&
       o.scheduled - legs[0].scheduled <= 86400,
+  );
+  const recommended = qualified?.[0];
+  const relaxed = qualified?.reduce(
+    (a, b) => (a.usableMin! >= b.usableMin! ? a : b),
+    recommended!,
   );
   return (
     <section className="backup" aria-label="Live alternatives">
@@ -236,11 +245,18 @@ function SearchPanel({
                       Earliest qualifying live option
                     </strong>
                   )}
+                  {option === relaxed && qualified && qualified.length > 1 && (
+                    <strong className="best">
+                      Most transfer time · {option.usableMin} spare minutes
+                    </strong>
+                  )}
                   <strong>
                     {option.train} · {train.name}
                   </strong>
                   <div>
                     {clock(option.departure)} IST ·{" "}
+                    {Math.round((option.departure - listing.reference) / 60)}{" "}
+                    min later ·{" "}
                     {option.live ? "Live estimate" : "Unverified timetable"}
                   </div>
                   {option.live && (

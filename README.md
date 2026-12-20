@@ -35,7 +35,7 @@ internet access. No cloud account or API key is required.
   5–90 minute slider. Choose a city sample or enter a station code, both
   train numbers and scheduled times. This selection stays in browser session storage.
 
-The local server serves the built React/TypeScript client, a stateless
+By default the local server serves the built React/TypeScript client, a stateless
 `POST /preview` simulation using the shared journey calculations and the
 `POST /v1/historical-shortfall` lookup. It does not contact AWS, send alerts
 or store passenger records. Keep this development server private.
@@ -44,6 +44,81 @@ With Google Chrome installed, run `npm --prefix web test` after the build.
 Playwright starts the server if necessary and checks five viewport widths.
 The interface bundles Inter and Manrope via Fontsource (SIL Open Font License)
 and Lucide icons (ISC). The train illustration is local SVG artwork.
+
+## Winter travel
+
+Open [Winter lab](http://127.0.0.1:8765/#winter). Select On time, Fog & delay,
+then Recovery. The scenario uses a fixed clock, illustrative train movements
+and real historical schedule statistics. The incoming delay costs 60 minutes
+of a 70-minute gap. With 16 minutes required, the passenger is 6 minutes
+short. Delaying the outgoing train by 25 minutes restores 19 spare minutes.
+The later train examples illustrate available time only. They do not verify
+service, a common destination or ticket validity.
+
+Fog mode is opt-in. The lab can fetch a separate current-hour New Delhi
+forecast. Live reports sample up to five reported route points, including
+the interchange and intermediate stops where available. These can include
+train endpoints beyond the passenger's planned journey. The transfer uses
+the expected arrival if usable and other points use scheduled times.
+A missing destination defaults to the last available train stop.
+
+- Weather data by [Open-Meteo](https://open-meteo.com/) under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free API
+  is for [non-commercial use](https://open-meteo.com/en/terms). Recheck
+  usage rights and quotas before any public launch.
+- The backend sends coordinates in a batch, without train numbers or IDs.
+  It uses a four-second request timeout, one retry for network or server
+  failures, and a bounded per-process cache in 15-minute windows. Retrieval
+  time describes the fetch, not when a weather model ran.
+- Hourly forecasts must be within 30 minutes of the requested time. Missing
+  coordinates, missing visibility and unavailable forecasts stay unknown.
+  Below 1,000 m and below 200 m trigger visibility advisories. Weather codes
+  45 and 48 indicate forecast fog. These are contextual heuristics, not railway
+  operating thresholds. No weather data changes model probabilities.
+- Rebuild the 5,724 approximate station points with
+  `python -m analysis.coordinates /path/to/railway_stations.parquet` using the
+  same attributed source as the station directory. Ambiguous locations with
+  a coordinate spread of 0.05 degrees or more are excluded.
+
+## Local journey watch and SAM demo
+
+Start MongoDB as described below. Run the following in separate terminals
+after building the client and SAM packages. Stop any previous server on 8765.
+
+    SAM_CLI_TELEMETRY=0 sam local start-api --region ap-south-1 --port 3000
+    .venv-integration/bin/python -m backend.local
+
+The winter setting routes the simulation through the local Lambda container
+and falls back to the in-process calculation if SAM is offline. The runtime
+label distinguishes them. Use RAILGUARD_SAM=1 to proxy every inference route
+without fallback. Keep both servers on loopback. No AWS credentials required.
+
+```mermaid
+flowchart LR
+    UI[Dashboard] --> Server[Loopback server]
+    Server --> SAM[SAM local API]
+    SAM --> Lambda[Inference Lambda]
+    Lambda --> Model[Paired train history]
+    Server --> Weather[Opt-in forecast]
+    Server --> Watch[Minute timer]
+    Watch --> Mongo[(MongoDB)]
+    Mongo --> History[In-app alert history]
+```
+
+After a live check, select Watch this transfer. A local worker rechecks saved
+observation ages every minute while the computer and server are running.
+It never polls Loko. Run another live check and Update watch for new train
+times. A 30-minute-old report becomes unknown. Watch history keeps the last
+24 changes, showing the latest five. Alerts stay in the app with optional
+recording. No text or email is sent. Refresh history to check progress.
+
+One watch per browser profile uses a random local access token. MongoDB stores
+the digest, train identifiers, dates, station, times, allowances and status
+history. Access expires at departure or after 24 hours, whichever comes first.
+MongoDB TTL cleanup is asynchronous. Stop watch removes the record immediately.
+Use only on a trusted machine. This local endpoint is separate from cloud
+journey handlers. Run `RAILGUARD_TEST_WATCH=1 npm --prefix web test` with
+the watch-enabled server for the optional browser persistence checks.
 
 ## Plan a connection
 
@@ -263,7 +338,7 @@ and evaluates supplied train observations without contacting a rail provider.
 `amplify.yml` builds the frontend in `web/dist`. Before hosting, configure
 same-origin HTTPS proxy rewrites (status 200, preserve POST bodies) to the
 SAM HTTP API for `/preview`, `/v1/historical-shortfall`, `/live/assessment`
-and `/live/alternatives`, preserving each path. Static hosting alone cannot
+`/live/alternatives`, `/winter/simulate` and `/winter/forecast`, preserving each path. Static hosting alone cannot
 serve these requests. Verify access controls, throttling and billing before
 enabling any cloud resource or automatic deployment.
 

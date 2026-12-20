@@ -1,3 +1,5 @@
+import { withoutPath } from "./loko";
+import { Fog, Watch } from "./winter";
 import { useEffect, useRef, useState, FormEvent } from "react";
 import {
   TrainFront,
@@ -7,6 +9,7 @@ import {
   Bookmark,
   Check,
   Clock3,
+  CloudFog,
   SlidersHorizontal,
   Radio,
   RefreshCw,
@@ -109,7 +112,7 @@ async function assess(legs: Leg[], allowances: number[]): Promise<Assessment> {
   const res = await fetch("/live/assessment", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ legs, allowances }),
+    body: JSON.stringify({ legs, allowances }, withoutPath),
   });
   if (!res.ok)
     throw Error(
@@ -330,6 +333,9 @@ export function Live() {
         </span>
         <h1>Will I make my train?</h1>
         <p>Check your transfer and find a later train if time is tight.</p>
+        <a className="tryExample winterEntry" href="#winter">
+          <CloudFog /> Try winter delays
+        </a>
         <a className="tryExample" href="#learn">
           Try a sample journey <ArrowRight size={16} />
         </a>
@@ -570,6 +576,7 @@ export function Live() {
         )}
       </section>
       {error && <p role="alert">{error}</p>}
+      {!legs && <Watch />}
       {legs && result && snapshot && (
         <section
           className="card report"
@@ -693,6 +700,40 @@ export function Live() {
           </div>
           {!previous && (
             <>
+              <div className="nextMove">
+                <b>Next step</b>
+                <p>
+                  {result.usableMin === null
+                    ? "Refresh train times and confirm departure with station staff."
+                    : result.usableMin < 15
+                      ? "Compare later trains now. Check your ticket before switching."
+                      : "Confirm the platform and watch for changes."}
+                </p>
+                <small>
+                  Arrival delay{" "}
+                  {legs[0].expected === null || result.usableMin === null
+                    ? "unconfirmed"
+                    : (legs[0].expected - legs[0].scheduled) / 60 + " min"}{" "}
+                  · Estimated gap{" "}
+                  {result.usableMin === null
+                    ? "unknown"
+                    : result.usableMin + required + " min"}
+                </small>
+              </div>
+              <Fog
+                key={JSON.stringify([
+                  legs[0].train,
+                  legs[1].train,
+                  legs[0].station,
+                  legs[0].expected,
+                  legs[0].scheduled,
+                  plan.destination,
+                  result.usableMin === null,
+                ])}
+                legs={legs}
+                stale={result.usableMin === null}
+                destination={plan.destination}
+              />
               <Alternatives
                 key={legs[0].station + legs[1].train}
                 legs={legs}
@@ -732,6 +773,7 @@ export function Live() {
                   </p>
                 </>
               )}
+              <Watch payload={{ legs, allowances: plan.allowances }} />
               <details>
                 <summary>How the margin works</summary>
                 <p>

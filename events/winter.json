@@ -1,0 +1,4 @@
+{
+  "routeKey": "POST /winter/simulate",
+  "body": "{\"incoming\":60,\"outgoing\":0,\"minutes\":16,\"visibility\":150}"
+}

@@ -43,6 +43,12 @@ Resources:
     Properties:
       Handler: backend.inference.handler
       Events:
+        Weather:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /winter/forecast, Method: POST}
+        Winter:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /winter/simulate, Method: POST}
         Preview:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Path: /preview, Method: POST}

@@ -197,3 +197,44 @@ class Stack(unittest.TestCase):
             api, "client", side_effect=ServerSelectionTimeoutError("unavailable")
         ):
             self.call(GET, code=503)
+
+    def test_local_watch(self):
+        from datetime import UTC
+
+        from backend.watch import handle, tick
+
+        t = 1797683700
+        now = datetime.fromtimestamp(t - 120, UTC)
+
+        def leg(train, at):
+            return {
+                "station": "NDLS",
+                "start": "2026-12-19",
+                "train": train,
+                "scheduled": at,
+                "expected": at,
+                "observed": now.isoformat(),
+            }
+
+        req = {
+            "action": "save",
+            "token": "a" * 64,
+            "alerts": True,
+            "payload": {
+                "legs": [leg("11842", t), leg("12045", t + 3600)],
+                "allowances": [50, 5, 3],
+            },
+        }
+        read = {"token": req["token"], "action": "read"}
+        original = handle(self.db, req, now)
+        self.assertEqual(original["history"][0]["alert"], "TIGHT")
+        self.assertEqual(handle(self.db, req, now), original)
+        self.assertEqual(handle(self.db, read | {"token": "b" * 64}, now), {})
+        tick(self.db, now + timedelta(minutes=30))
+        self.assertEqual(
+            handle(self.db, read, now + timedelta(minutes=31))["history"][-1]["alert"],
+            "UNKNOWN",
+        )
+        self.assertFalse(handle(self.db, read, now + timedelta(minutes=62)))
+        handle(self.db, read | {"action": "cancel"}, now)
+        self.assertFalse(handle(self.db, read, now))

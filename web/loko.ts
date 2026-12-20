@@ -6,6 +6,7 @@ export type Leg = {
   departed?: boolean;
   title?: string;
   destinations?: string[];
+  path?: { station: string; at: number }[];
   scheduled: number;
   expected: number | null;
   observed: string | null;
@@ -190,6 +191,17 @@ export async function trainStops(
         departed: stop.departed === true,
         observed: expected === null ? null : observed,
         destinations,
+        path: (arrival
+          ? stops.slice(0, stops.indexOf(stop))
+          : stops.slice(stops.indexOf(stop) + 1)
+        )
+          .map((s) => ({
+            station: s.station_code,
+            at: s.sch_arrival_tm || s.sch_departure_tm,
+          }))
+          .filter(
+            (s) => Number.isSafeInteger(s.at) && s.at > 0 && s.at % 60 === 0,
+          ),
         title:
           typeof data.train_name === "string" ? data.train_name : undefined,
       },
@@ -209,4 +221,9 @@ export function connections(incoming: Leg[], outgoing: Leg[]): Leg[][] {
       result.push([leg, next]);
   }
   return result;
+}
+
+// Route points stay on the device unless explicitly requested for weather.
+export function withoutPath(key: string, value: unknown) {
+  return key === "path" ? undefined : value;
 }

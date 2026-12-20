@@ -1,3 +1,4 @@
+import { Winter } from "./winter";
 import { Live } from "./live";
 import { useState, useEffect, useRef, FormEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -510,7 +511,7 @@ function App() {
       setHash(location.hash || "#live");
       play(false);
       requestAnimationFrame(() => {
-        if (["#live", "#history", "#learn"].includes(location.hash))
+        if (["#live", "#history", "#learn", "#winter"].includes(location.hash))
           window.scrollTo(0, 0);
         else document.getElementById(location.hash.slice(1))?.scrollIntoView();
       });
@@ -634,6 +635,8 @@ function App() {
       <main className="wrap">
         {hash === "#live" ? (
           <Live />
+        ) : hash === "#winter" ? (
+          <Winter />
         ) : hash === "#learn" ? (
           <div className="explorer">
             <span className="kicker">

@@ -1603,3 +1603,106 @@ form button {
   width: auto;
   margin: 0;
 }
+.winterEntry {
+  background: #125950;
+  color: white;
+  margin-right: 10px;
+}
+.winter .card,
+.weatherBox,
+.nextMove {
+  margin: 18px 0;
+  padding: 20px;
+  border: 1px solid #d6e5e2;
+  border-radius: 18px;
+  background: #f3f8f8;
+  overflow-wrap: anywhere;
+}
+.winter .card {
+  background: white;
+}
+.winter h1 {
+  margin-top: 10px;
+  line-height: 1.14;
+}
+.winter .scenarios {
+  margin-top: 0;
+}
+.winterBand {
+  background: linear-gradient(115deg, #103f46, #21685b);
+  color: white;
+  border-radius: 16px;
+  padding: 18px;
+  min-height: 174px;
+  margin-bottom: 20px;
+}
+.winterBand.short {
+  background: linear-gradient(115deg, #582f2b, #8b4434);
+}
+.winter .winterBand h2 {
+  font-size: 28px;
+  margin: 4px 0;
+  color: white;
+}
+.winter .winterBand p {
+  color: #fff;
+  margin: 6px 0;
+}
+.winter label {
+  display: block;
+}
+.winter input {
+  accent-color: var(--green);
+  padding: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.weatherStop {
+  border-left: 3px solid #8eb9b7;
+  padding: 6px 12px;
+  margin: 12px 0;
+  line-height: 1.65;
+}
+.weatherStop .caution,
+.weatherBox .caution {
+  color: #89370d;
+  font-weight: 650;
+}
+.weatherBox p,
+.nextMove p {
+  margin: 10px 0;
+}
+.weatherBox .outline {
+  background: white;
+}
+.watchToggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.live .watchToggle input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--green);
+}
+.weatherBox .between {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+@media (max-width: 500px) {
+  .weatherBox,
+  .nextMove,
+  .winter .card {
+    padding: 14px;
+  }
+  .plannerHero .tryExample {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .winterEntry {
+    margin-right: 4px;
+  }
+}
