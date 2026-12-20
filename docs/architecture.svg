@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 690" width="960" height="690" role="img" aria-labelledby="title desc">
+  <title id="title">RailGuard local architecture</title>
+  <desc id="desc">The browser can request trains from Loko. The Python loopback server routes calculations to Python directly or through AWS SAM and Docker. The inference handler reads paired history and can request Open-Meteo forecasts. The optional journey watch checks report age every minute and stores changes in MongoDB.</desc>
+  <defs>
+    <marker id="head" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#39766c"/></marker>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#163d3b}
+      .label{font-size:14px;letter-spacing:1.6px;font-weight:bold;fill:#40645f}
+      .title{font-size:20px;font-weight:bold}
+      .copy{font-size:16px;fill:#41615f}
+      .wire{fill:none;stroke:#39766c;stroke-width:2.4;marker-end:url(#head)}
+      .box{fill:#fff;stroke:#b8d4cd;stroke-width:1.5}
+      .paper{fill:#fff6e4;stroke:#dac595;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="960" height="690" rx="24" fill="#f4f9f6"/>
+  <rect x="669" y="18" width="270" height="650" rx="17" fill="#e8f0ed"/>
+  <text x="32" y="44" class="label">ON YOUR DEVICE</text>
+  <text x="690" y="44" class="label">EXTERNAL SERVICES</text>
+  <g class="wire">
+    <path d="M640 108H690"/>
+    <path d="M333 149V193"/>
+    <path d="M166 271V463"/>
+    <path d="M330 271V316"/>
+    <path d="M330 405V463"/>
+    <path d="M531 271V316"/>
+    <path d="M531 405V463"/>
+    <path d="M213 548V586"/>
+    <path d="M408 523H430V563H653V523H690"/>
+  </g>
+  <rect x="31" y="68" width="609" height="81" rx="13" fill="#095e50"/>
+  <text x="52" y="101" class="title" style="fill:white">React dashboard</text>
+  <text x="52" y="128" class="copy" style="fill:#e1fff4">Plan a transfer · Compare departures · Read alerts</text>
+  <rect x="690" y="68" width="228" height="81" rx="13" class="box"/>
+  <text x="706" y="101" class="title">Loko</text>
+  <text x="706" y="128" class="copy">Train and route checks</text>
+  <rect x="31" y="193" width="609" height="78" rx="13" class="box"/>
+  <text x="52" y="225" class="title">Python dashboard server</text>
+  <text x="52" y="250" class="copy">127.0.0.1:8765 · Serves the app and routes requests</text>
+  <text x="44" y="359" class="label">DEFAULT</text>
+  <text x="44" y="383" class="copy">Direct call</text>
+  <rect x="194" y="316" width="214" height="89" rx="13" class="paper"/>
+  <text x="211" y="344" class="label">OPTIONAL</text>
+  <text x="211" y="370" class="title">AWS SAM local</text>
+  <text x="211" y="392" class="copy">Lambda in Docker</text>
+  <rect x="448" y="316" width="192" height="89" rx="13" class="box"/>
+  <text x="463" y="344" class="label">OPT-IN</text>
+  <text x="463" y="370" class="title">Journey watch</text>
+  <text x="463" y="392" class="copy">Checks report age</text>
+  <rect x="31" y="463" width="377" height="85" rx="13" class="box"/>
+  <text x="49" y="496" class="title">Shared inference handler</text>
+  <text x="49" y="523" class="copy">Margin · History · Simulation · Forecast</text>
+  <rect x="448" y="463" width="192" height="85" rx="13" class="box"/>
+  <text x="463" y="496" class="title">MongoDB</text>
+  <text x="463" y="523" class="copy">Watch history</text>
+  <rect x="690" y="463" width="228" height="85" rx="13" class="box"/>
+  <text x="706" y="496" class="title">Open-Meteo</text>
+  <text x="706" y="523" class="copy">Hourly forecasts</text>
+  <rect x="31" y="586" width="377" height="70" rx="13" fill="#def1e8"/>
+  <text x="49" y="614" class="title">Bundled data</text>
+  <text x="49" y="638" class="copy">Paired intervals · Station coordinates</text>
+  <text x="690" y="253" class="label">ON REQUEST ONLY</text>
+  <text x="690" y="286" class="copy">Train searches use station</text>
+  <text x="690" y="309" class="copy">codes or train numbers</text>
+  <text x="690" y="332" class="copy">and dates.</text>
+  <text x="690" y="373" class="copy">Weather queries use</text>
+  <text x="690" y="396" class="copy">approximate coordinates.</text>
+</svg>
